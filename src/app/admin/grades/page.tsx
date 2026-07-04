@@ -3,15 +3,7 @@
 import PageHeader from "@/components/admin/PageHeader";
 import showToast from "@/lib/toast";
 import { useEffect, useState } from "react";
-
-type Grade = {
-  id: string;
-  name: string;
-  stage: string;
-  color: string;
-  order: number;
-  _count?: { units: number };
-};
+import type { Grade } from "@/types/entities";
 
 export default function AdminGradesPage() {
   const [grades, setGrades] = useState<Grade[]>([]);

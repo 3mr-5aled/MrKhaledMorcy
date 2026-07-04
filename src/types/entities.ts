@@ -1,0 +1,78 @@
+/**
+ * Shared UI-layer entity types.
+ * These represent the shapes returned by the API, not the full Prisma models.
+ */
+
+export type Grade = {
+  id: string;
+  name: string;
+  stage: string;
+  color: string;
+  order: number;
+  _count?: { units: number };
+};
+
+export type Unit = {
+  id: string;
+  name: string;
+  gradeId: string;
+  order: number;
+  grade?: Pick<Grade, "id" | "name">;
+  _count?: { lessons: number };
+};
+
+export type Lesson = {
+  id: string;
+  name: string;
+  unitId: string;
+  order: number;
+  unit?: Pick<Unit, "id" | "name" | "gradeId"> & { grade?: Pick<Grade, "id" | "name"> };
+  _count?: { answers: number };
+};
+
+export type AnswerType = "PDF" | "IMAGE" | "YOUTUBE" | "DRIVE" | "EXTERNAL_LINK";
+export type CategoryType = "LESSON" | "UNIT_EXERCISE" | "EXAM" | "OTHER";
+export type AnswerStatus = "DRAFT" | "SCHEDULED" | "PUBLISHED";
+
+export type Answer = {
+  id: string;
+  title: string;
+  description?: string | null;
+  type: AnswerType;
+  url: string;
+  images?: string[];
+  thumbnails?: string[];
+  externalUrl?: string | null;
+  lessonId?: string | null;
+  unitId?: string | null;
+  gradeId?: string | null;
+  categoryType: CategoryType;
+  customTitle?: string | null;
+  order: number;
+  fileSize?: number | null;
+  publishAt?: string | null;
+  status: AnswerStatus;
+  isVisible: boolean;
+  createdAt: string;
+  updatedAt: string;
+  lesson?: Lesson | null;
+  unit?: Pick<Unit, "id" | "name"> | null;
+  grade?: Pick<Grade, "id" | "name"> | null;
+};
+
+export type AnswerFormData = {
+  title: string;
+  description: string;
+  type: AnswerType;
+  url: string;
+  images: string[];
+  thumbnails: string[];
+  externalUrl: string;
+  lessonId: string;
+  categoryType: CategoryType;
+  customTitle: string;
+  order: number;
+  publishAt: Date | null;
+  status: AnswerStatus;
+  isVisible: boolean;
+};

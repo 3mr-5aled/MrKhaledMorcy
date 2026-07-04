@@ -20,21 +20,7 @@ import {
 } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
-
-type Grade = {
-  id: string;
-  name: string;
-  order: number;
-};
-
-type Unit = {
-  id: string;
-  name: string;
-  gradeId: string;
-  order: number;
-  grade?: Grade;
-  _count?: { lessons: number };
-};
+import type { Grade, Unit } from "@/types/entities";
 
 function SortableUnitItem({
   unit,
