@@ -17,7 +17,7 @@ export default async function AdminLayout({
   const session = await getServerSession(authOptions);
 
   if (!session) {
-    redirect("/login");
+    redirect("/gatekeeper");
   }
 
   return (

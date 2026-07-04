@@ -14,6 +14,7 @@ function AnswersContent() {
   const [selectedGrade, setSelectedGrade] = useState<string>("");
   const [selectedUnit, setSelectedUnit] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
+  const [isContentLoading, setIsContentLoading] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
 
   useEffect(() => {
@@ -97,6 +98,7 @@ function AnswersContent() {
       router.push(`/answers?${params.toString()}`, { scroll: false });
     }
 
+    setIsContentLoading(true);
     try {
       const res = await fetch(`/api/answers?unitId=${unit.id}`);
       const data = await res.json();
@@ -110,6 +112,8 @@ function AnswersContent() {
       setAnswers(publishedAnswers);
     } catch (error) {
       console.error("Error fetching answers:", error);
+    } finally {
+      setIsContentLoading(false);
     }
   };
 
@@ -239,7 +243,22 @@ function AnswersContent() {
         </div>
 
         {/* Answers Display */}
-        {selectedUnit && answers.length > 0 && (
+        {selectedUnit && isContentLoading && (
+          <div className="space-y-6 animate-pulse">
+            <div className="h-8 bg-gray-200 rounded-xl w-48 mb-4"></div>
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+              {Array.from({ length: 3 }).map((_, i) => (
+                <div key={i} className="bg-white rounded-2xl p-6 border border-gray-100 space-y-4">
+                  <div className="h-6 bg-gray-200 rounded-lg w-3/4"></div>
+                  <div className="h-4 bg-gray-200 rounded-lg w-1/2"></div>
+                  <div className="h-10 bg-gray-200 rounded-xl w-full"></div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {selectedUnit && !isContentLoading && answers.length > 0 && (
           <div className="space-y-8">
             {Object.keys(groupedAnswers).map((category) => (
               <div key={category}>
@@ -434,7 +453,7 @@ function AnswersContent() {
           </div>
         )}
 
-        {selectedUnit && answers.length === 0 && (
+        {selectedUnit && !isContentLoading && answers.length === 0 && (
           <div className="bg-white rounded-2xl p-12 text-center shadow-sm border border-gray-100">
             <div className="w-20 h-20 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-4">
               <svg

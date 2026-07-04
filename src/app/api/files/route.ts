@@ -250,6 +250,17 @@ async function scanForOrphans() {
     let linkedCount = 0;
     let missingCount = 0;
 
+    // Reactivate any remote (Supabase) files that might have been disabled incorrectly by previous scans
+    await db.file.updateMany({
+      where: {
+        path: { startsWith: "http" },
+        isActive: false,
+      },
+      data: {
+        isActive: true,
+      },
+    });
+
     // Get all active files
     const allFiles = await db.file.findMany({
       where: { isActive: true },
@@ -257,70 +268,133 @@ async function scanForOrphans() {
 
     // Check each file
     for (const file of allFiles) {
-      // Check if file exists on disk
-      const cleanPath = file.path.startsWith("/")
-        ? file.path.substring(1)
-        : file.path;
-      const fullPath = path.join(process.cwd(), "public", cleanPath);
+      // Check if file exists on disk (only for local files)
+      const isLocal = !file.path.startsWith("http");
+      if (isLocal) {
+        const cleanPath = file.path.startsWith("/")
+          ? file.path.substring(1)
+          : file.path;
+        const fullPath = path.join(process.cwd(), "public", cleanPath);
 
-      if (!existsSync(fullPath)) {
-        // File doesn't exist on disk - mark as orphaned
-        await db.file.update({
-          where: { id: file.id },
-          data: { isOrphaned: true, isActive: false },
-        });
-        missingCount++;
-        continue;
+        if (!existsSync(fullPath)) {
+          // File doesn't exist on disk - mark as orphaned
+          await db.file.update({
+            where: { id: file.id },
+            data: { isOrphaned: true, isActive: false },
+          });
+          missingCount++;
+          continue;
+        }
       }
 
-      // Check if linked record still exists
-      if (file.linkedRecordId) {
-        let recordExists = false;
+      // Check if linked record still exists or find it if untracked/thumbnail
+      let recordExists = false;
+      const isFresh = new Date().getTime() - new Date(file.createdAt).getTime() < 15 * 60 * 1000;
 
-        if (file.usedIn === "ANSWER") {
-          const answer = await db.answer.findUnique({
+      if (file.usedIn === "ANSWER") {
+        let answer = null;
+        if (file.linkedRecordId && file.linkedRecordId !== "temp") {
+          answer = await db.answer.findUnique({
             where: { id: file.linkedRecordId },
-            select: { url: true, images: true, thumbnails: true },
+            select: { id: true, url: true, images: true, thumbnails: true },
           });
-
-          if (answer) {
-            // Check if file path is still referenced in answer
-            const isReferenced =
-              answer.url === file.path ||
-              answer.images?.includes(file.path) ||
-              answer.thumbnails?.includes(file.path);
-
-            if (isReferenced) {
-              recordExists = true;
-            }
-          }
-        } else if (file.usedIn === "STUDENT") {
-          const student = await db.student.findUnique({
-            where: { id: file.linkedRecordId },
-            select: { image: true },
-          });
-
-          if (student && student.image === file.path) {
-            recordExists = true;
-          }
         }
 
-        if (!recordExists) {
-          // Mark as orphaned
+        if (!answer) {
+          answer = await db.answer.findFirst({
+            where: {
+              OR: [
+                { url: file.path },
+                { images: { has: file.path } },
+                { thumbnails: { has: file.path } },
+              ],
+            },
+            select: { id: true, url: true, images: true, thumbnails: true },
+          });
+        }
+
+        if (!answer && file.type === "THUMBNAIL") {
+          const mainImagePath = file.path.replace("-thumb.webp", ".webp");
+          answer = await db.answer.findFirst({
+            where: {
+              OR: [
+                { url: mainImagePath },
+                { images: { has: mainImagePath } },
+              ],
+            },
+            select: { id: true, url: true, images: true, thumbnails: true },
+          });
+        }
+
+        if (answer) {
+          recordExists = true;
+          if (file.linkedRecordId !== answer.id) {
+            await db.file.update({
+              where: { id: file.id },
+              data: { linkedRecordId: answer.id },
+            });
+          }
+        }
+      } else if (file.usedIn === "STUDENT") {
+        let student = null;
+        if (file.linkedRecordId && file.linkedRecordId !== "temp") {
+          student = await db.student.findUnique({
+            where: { id: file.linkedRecordId },
+            select: { id: true, image: true },
+          });
+        }
+
+        if (!student) {
+          student = await db.student.findFirst({
+            where: {
+              image: file.path,
+            },
+            select: { id: true, image: true },
+          });
+        }
+
+        if (!student && file.type === "THUMBNAIL") {
+          let mainImagePath = file.path;
+          if (file.path.includes("/thumb_")) {
+            mainImagePath = file.path.replace("/thumb_", "/");
+          } else if (file.path.endsWith("-thumb.webp")) {
+            mainImagePath = file.path.replace("-thumb.webp", ".webp");
+          }
+
+          student = await db.student.findFirst({
+            where: {
+              image: mainImagePath,
+            },
+            select: { id: true, image: true },
+          });
+        }
+
+        if (student) {
+          recordExists = true;
+          if (file.linkedRecordId !== student.id) {
+            await db.file.update({
+              where: { id: file.id },
+              data: { linkedRecordId: student.id },
+            });
+          }
+        }
+      }
+
+      if (!recordExists && !isFresh) {
+        if (!file.isOrphaned) {
           await db.file.update({
             where: { id: file.id },
             data: { isOrphaned: true, linkedRecordId: null },
           });
           orphanedCount++;
-        } else {
-          // Still linked - ensure not marked as orphaned
-          if (file.isOrphaned) {
-            await db.file.update({
-              where: { id: file.id },
-              data: { isOrphaned: false },
-            });
-            linkedCount++;
-          }
+        }
+      } else {
+        if (file.isOrphaned) {
+          await db.file.update({
+            where: { id: file.id },
+            data: { isOrphaned: false },
+          });
+          linkedCount++;
         }
       }
     }

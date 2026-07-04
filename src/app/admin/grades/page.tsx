@@ -1,48 +1,55 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
+import { useCrudPage } from "@/hooks/useCrudPage";
 import showToast from "@/lib/toast";
-import { useEffect, useState } from "react";
+import type { Grade } from "@/types/entities";
 
-type Grade = {
-  id: string;
+type GradeFormData = {
   name: string;
   stage: string;
   color: string;
   order: number;
-  _count?: { units: number };
+};
+
+const DEFAULT_FORM: GradeFormData = {
+  name: "",
+  stage: "",
+  color: "#1B9AAA",
+  order: 0,
 };
 
 export default function AdminGradesPage() {
-  const [grades, setGrades] = useState<Grade[]>([]);
-  const [isLoading, setIsLoading] = useState(true);
-  const [showForm, setShowForm] = useState(false);
-  const [editingGrade, setEditingGrade] = useState<Grade | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    show: boolean;
-    id: string | null;
-  }>({ show: false, id: null });
-  const [formData, setFormData] = useState({
-    name: "",
-    stage: "",
-    color: "#1B9AAA",
-    order: 0,
+  const {
+    items: grades,
+    isLoading,
+    showForm,
+    editingItem: editingGrade,
+    deleteConfirm,
+    formData,
+    setFormData,
+    setShowForm,
+    setEditingItem,
+    setDeleteConfirm,
+    fetchItems: fetchGrades,
+    handleDelete,
+    openCreateForm,
+    closeForm,
+  } = useCrudPage<Grade, GradeFormData>({
+    apiPath: "/api/grades",
+    defaultFormData: DEFAULT_FORM,
+    entityLabel: "المرحلة",
   });
 
-  useEffect(() => {
-    fetchGrades();
-  }, []);
-
-  const fetchGrades = async () => {
-    try {
-      const res = await fetch("/api/grades");
-      const data = await res.json();
-      setGrades(data);
-    } catch (error) {
-      showToast.error("حدث خطأ أثناء جلب البيانات");
-    } finally {
-      setIsLoading(false);
-    }
+  const handleEdit = (grade: Grade) => {
+    setEditingItem(grade);
+    setFormData({
+      name: grade.name,
+      stage: grade.stage,
+      color: grade.color,
+      order: grade.order,
+    });
+    setShowForm(true);
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -63,41 +70,11 @@ export default function AdminGradesPage() {
       if (!res.ok) throw new Error();
 
       showToast.success(editingGrade ? "تم تحديث المرحلة" : "تم إضافة المرحلة");
-      setShowForm(false);
-      setEditingGrade(null);
+      closeForm();
       fetchGrades();
-      setFormData({ name: "", stage: "", color: "#1B9AAA", order: 0 });
     } catch (error) {
       showToast.error("حدث خطأ");
     }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await showToast.promise(
-        fetch(`/api/grades/${id}`, { method: "DELETE" }),
-        {
-          loading: "جاري الحذف...",
-          success: "تم حذف المرحلة",
-          error: "فشل حذف المرحلة",
-        },
-      );
-      fetchGrades();
-      setDeleteConfirm({ show: false, id: null });
-    } catch (error) {
-      console.error("Delete error:", error);
-    }
-  };
-
-  const handleEdit = (grade: Grade) => {
-    setEditingGrade(grade);
-    setFormData({
-      name: grade.name,
-      stage: grade.stage,
-      color: grade.color,
-      order: grade.order,
-    });
-    setShowForm(true);
   };
 
   if (isLoading)
@@ -110,11 +87,7 @@ export default function AdminGradesPage() {
         description="إضافة وإدارة المراحل الدراسية (إعدادي - ثانوي - جامعي)"
         action={
           <button
-            onClick={() => {
-              setShowForm(!showForm);
-              setEditingGrade(null);
-              setFormData({ name: "", stage: "", color: "#1B9AAA", order: 0 });
-            }}
+            onClick={() => showForm ? closeForm() : openCreateForm()}
             className="bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all"
           >
             {showForm ? "إلغاء" : "+ إضافة مرحلة جديدة"}
@@ -125,11 +98,7 @@ export default function AdminGradesPage() {
       {showForm && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
-          onClick={() => {
-            setShowForm(false);
-            setEditingGrade(null);
-            setFormData({ name: "", stage: "", color: "#1B9AAA", order: 0 });
-          }}
+          onClick={closeForm}
         >
           <div
             className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
@@ -141,16 +110,7 @@ export default function AdminGradesPage() {
                   {editingGrade ? "تعديل المرحلة" : "إضافة مرحلة جديدة"}
                 </h2>
                 <button
-                  onClick={() => {
-                    setShowForm(false);
-                    setEditingGrade(null);
-                    setFormData({
-                      name: "",
-                      stage: "",
-                      color: "#1B9AAA",
-                      order: 0,
-                    });
-                  }}
+                  onClick={closeForm}
                   className="text-gray-400 hover:text-gray-600 transition-colors"
                 >
                   <svg
@@ -250,16 +210,7 @@ export default function AdminGradesPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowForm(false);
-                    setEditingGrade(null);
-                    setFormData({
-                      name: "",
-                      stage: "",
-                      color: "#1B9AAA",
-                      order: 0,
-                    });
-                  }}
+                  onClick={closeForm}
                   className="px-6 py-3 bg-white border-2 border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
                 >
                   إلغاء

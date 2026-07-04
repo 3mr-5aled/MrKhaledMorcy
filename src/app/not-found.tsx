@@ -75,7 +75,7 @@ export default function NotFound() {
               النطق
             </Link>
             <Link
-              href="/login"
+              href="/gatekeeper"
               className="text-primary hover:text-primary/80 transition-colors font-medium"
             >
               تسجيل الدخول

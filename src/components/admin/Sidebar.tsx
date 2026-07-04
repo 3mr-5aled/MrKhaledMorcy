@@ -140,7 +140,7 @@ const navItems = [
     ),
   },
   {
-    label: "Sessions",
+    label: "الحصص المباشرة",
     href: "/admin/sessions",
     icon: (
       <svg

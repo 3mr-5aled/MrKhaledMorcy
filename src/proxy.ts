@@ -22,7 +22,7 @@ export async function proxy(request: NextRequest) {
 
   if (isAdminRoute || isApiAdminRoute) {
     if (!token) {
-      const url = new URL("/login", request.url);
+      const url = new URL("/gatekeeper", request.url);
       url.searchParams.set("callbackUrl", encodeURI(request.url));
       return NextResponse.redirect(url);
     }
@@ -30,7 +30,7 @@ export async function proxy(request: NextRequest) {
     // SECURITY: Check if user has ADMIN role
     if (token.role !== "ADMIN" && token.role !== "SUPER_ADMIN") {
       if (isAdminRoute) {
-        return NextResponse.redirect(new URL("/login", request.url));
+        return NextResponse.redirect(new URL("/gatekeeper", request.url));
       }
       return NextResponse.json(
         { error: "Forbidden: Admin access required" },

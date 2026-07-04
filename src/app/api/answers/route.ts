@@ -1,9 +1,7 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
 import { calculateStatus, formatEgyptDate, toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
-import { NextResponse } from "next/server";
+import { apiError, apiSuccess, apiValidationError, getAuthSession, unauthorizedResponse } from "@/lib/apiResponse";
 import { z } from "zod";
 
 const answerSchema = z
@@ -50,7 +48,7 @@ const answerSchema = z
 
 export async function GET(request: Request) {
   try {
-    const session = (await getServerSession(authOptions)) as any;
+    const session = await getAuthSession();
     const isAdmin = !!session?.user?.id;
 
     const { searchParams } = new URL(request.url);
@@ -99,21 +97,18 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json(answers);
+    return apiSuccess(answers);
   } catch (error) {
     console.error("Error fetching answers:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء جلب الإجابات" },
-      { status: 500 },
-    );
+    return apiError("حدث خطأ أثناء جلب الإجابات");
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const session = (await getServerSession(authOptions)) as any;
+    const session = await getAuthSession();
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorizedResponse();
     }
 
     const body = await request.json();
@@ -194,21 +189,14 @@ export async function POST(request: Request) {
         : undefined,
     });
 
-    return NextResponse.json(answer, { status: 201 });
+    return apiSuccess(answer, 201);
   } catch (error) {
     if (error instanceof z.ZodError) {
       console.error("Validation error:", error.issues);
-      const errorMessage = error.issues[0]?.message || "بيانات غير صالحة";
-      return NextResponse.json(
-        { error: errorMessage, details: error.issues },
-        { status: 400 },
-      );
+      return apiValidationError(error.issues);
     }
 
     console.error("Error creating answer:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء إنشاء الإجابة" },
-      { status: 500 },
-    );
+    return apiError("حدث خطأ أثناء إنشاء الإجابة");
   }
 }

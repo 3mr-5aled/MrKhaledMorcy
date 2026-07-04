@@ -1,10 +1,14 @@
-import { FileType, FileUsage, PrismaClient } from "@prisma/client";
+import { FileType, FileUsage } from "@prisma/client";
+import { db } from "@/lib/db";
 import fs from "fs/promises";
 import path from "path";
 
-const prisma = new PrismaClient();
-
 const MAX_VERSIONS_TO_KEEP = 5;
+
+/** Removes a leading "/" from a web path to make it filesystem-relative. */
+function stripLeadingSlash(p: string): string {
+  return p.startsWith("/") ? p.substring(1) : p;
+}
 
 /**
  * Create a versioned backup of a file before it's replaced or deleted
@@ -20,9 +24,7 @@ export async function createVersionedBackup(
 ): Promise<{ success: boolean; versionPath?: string; error?: string }> {
   try {
     // Remove leading slash if present
-    const cleanPath = filePath.startsWith("/")
-      ? filePath.substring(1)
-      : filePath;
+    const cleanPath = stripLeadingSlash(filePath);
 
     const fullPath = path.join(process.cwd(), "public", cleanPath);
 
@@ -51,7 +53,7 @@ export async function createVersionedBackup(
     await fs.copyFile(fullPath, versionFullPath);
 
     // Get next version number
-    const existingVersions = await prisma.fileVersion.findMany({
+    const existingVersions = await db.fileVersion.findMany({
       where: { fileId },
       orderBy: { versionNumber: "desc" },
       take: 1,
@@ -67,7 +69,7 @@ export async function createVersionedBackup(
         .replace(/\\/g, "/");
 
     // Create FileVersion record
-    await prisma.fileVersion.create({
+    await db.fileVersion.create({
       data: {
         fileId,
         path: versionWebPath,
@@ -95,7 +97,7 @@ export async function createVersionedBackup(
  */
 async function pruneOldVersions(fileId: string): Promise<void> {
   try {
-    const versions = await prisma.fileVersion.findMany({
+    const versions = await db.fileVersion.findMany({
       where: { fileId },
       orderBy: { versionNumber: "desc" },
     });
@@ -105,9 +107,7 @@ async function pruneOldVersions(fileId: string): Promise<void> {
 
       for (const version of versionsToDelete) {
         // Delete physical file
-        const cleanPath = version.path.startsWith("/")
-          ? version.path.substring(1)
-          : version.path;
+        const cleanPath = stripLeadingSlash(version.path);
         const fullPath = path.join(process.cwd(), "public", cleanPath);
 
         try {
@@ -121,7 +121,7 @@ async function pruneOldVersions(fileId: string): Promise<void> {
         }
 
         // Delete database record
-        await prisma.fileVersion.delete({
+        await db.fileVersion.delete({
           where: { id: version.id },
         });
       }
@@ -146,7 +146,7 @@ export async function restoreFileVersion(
 ): Promise<{ success: boolean; error?: string }> {
   try {
     // Get the version record
-    const version = await prisma.fileVersion.findUnique({
+    const version = await db.fileVersion.findUnique({
       where: {
         fileId_versionNumber: {
           fileId,
@@ -160,7 +160,7 @@ export async function restoreFileVersion(
     }
 
     // Get the file record
-    const file = await prisma.file.findUnique({
+    const file = await db.file.findUnique({
       where: { id: fileId },
     });
 
@@ -169,12 +169,8 @@ export async function restoreFileVersion(
     }
 
     // Get paths
-    const versionPath = version.path.startsWith("/")
-      ? version.path.substring(1)
-      : version.path;
-    const currentPath = file.path.startsWith("/")
-      ? file.path.substring(1)
-      : file.path;
+    const versionPath = stripLeadingSlash(version.path);
+    const currentPath = stripLeadingSlash(file.path);
 
     const versionFullPath = path.join(process.cwd(), "public", versionPath);
     const currentFullPath = path.join(process.cwd(), "public", currentPath);
@@ -201,7 +197,7 @@ export async function restoreFileVersion(
 
     // Update file metadata
     const stats = await fs.stat(currentFullPath);
-    await prisma.file.update({
+    await db.file.update({
       where: { id: fileId },
       data: {
         size: stats.size,
@@ -250,9 +246,7 @@ export async function deleteFile(
     }
 
     // Remove leading slash if present
-    const cleanPath = filePath.startsWith("/")
-      ? filePath.substring(1)
-      : filePath;
+    const cleanPath = stripLeadingSlash(filePath);
 
     // Build full path from public directory
     const fullPath = path.join(process.cwd(), "public", cleanPath);
@@ -265,7 +259,7 @@ export async function deleteFile(
 
     // Mark file as inactive in database if fileId provided
     if (options?.fileId) {
-      await prisma.file.update({
+      await db.file.update({
         where: { id: options.fileId },
         data: {
           isActive: false,
@@ -331,7 +325,7 @@ export async function createFileRecord(
   uploadedBy: string | null,
 ): Promise<{ success: boolean; fileId?: string; error?: string }> {
   try {
-    const file = await prisma.file.create({
+    const file = await db.file.create({
       data: {
         path: filePath,
         type: fileType,
@@ -347,7 +341,7 @@ export async function createFileRecord(
     });
 
     // Create initial version (version 1)
-    await prisma.fileVersion.create({
+    await db.fileVersion.create({
       data: {
         fileId: file.id,
         path: filePath,
@@ -380,7 +374,7 @@ export async function getFileRecordByPath(
   linkedRecordId: string | null;
 } | null> {
   try {
-    const file = await prisma.file.findUnique({
+    const file = await db.file.findUnique({
       where: { path: filePath },
       select: {
         id: true,
@@ -403,7 +397,7 @@ export async function getFileRecordByPath(
  */
 export async function markFileAsOrphaned(fileId: string): Promise<boolean> {
   try {
-    await prisma.file.update({
+    await db.file.update({
       where: { id: fileId },
       data: {
         isOrphaned: true,
