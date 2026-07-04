@@ -23,8 +23,18 @@ export function toEgyptTime(date: Date | string | null): Date | null {
  */
 export function toUTC(date: Date | string | null): Date | null {
   if (!date) return null;
-  const dateObj = typeof date === "string" ? new Date(date) : date;
-  return fromZonedTime(dateObj, EGYPT_TZ);
+  if (date instanceof Date) {
+    return date;
+  }
+  if (typeof date === "string") {
+    // If the string contains a timezone offset or Z, it's already fully qualified (e.g. ISO UTC string)
+    if (date.endsWith("Z") || /[+-]\d{2}:?\d{2}$/.test(date) || /[+-]\d{4}$/.test(date)) {
+      return new Date(date);
+    }
+    // Otherwise, treat it as local Egypt time and convert to UTC
+    return fromZonedTime(date, EGYPT_TZ);
+  }
+  return new Date(date);
 }
 
 /**
