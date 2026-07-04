@@ -1,22 +1,22 @@
-// Extend NextAuth types
-declare module "next-auth" {
-  interface User {
-    role?: string;
-  }
+import NextAuth, { DefaultSession, DefaultUser } from "next-auth";
+import { JWT as DefaultJWT } from "next-auth/jwt";
 
+declare module "next-auth" {
   interface Session {
     user: {
       id: string;
-      email: string;
-      name?: string | null;
-      role?: string;
-    };
+      role: string;
+    } & DefaultSession["user"];
+  }
+
+  interface User extends DefaultUser {
+    role: string;
   }
 }
 
 declare module "next-auth/jwt" {
-  interface JWT {
-    role?: string;
-    id?: string;
+  interface JWT extends DefaultJWT {
+    id: string;
+    role: string;
   }
 }

@@ -34,7 +34,7 @@ export default async function AdminDashboard() {
   return (
     <div>
       <PageHeader
-        title={`مرحباً، ${(session as any)?.user?.name || "المعلم"}`}
+        title={`مرحباً، ${session?.user?.name || "المعلم"}`}
         description="نظرة عامة على المحتوى التعليمي والإحصائيات"
       />
 
