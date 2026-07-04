@@ -1,9 +1,9 @@
-"use client";
+"use client"
 
-import { useSession } from "next-auth/react";
-import Image from "next/image";
-import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useSession } from "next-auth/react"
+import Image from "next/image"
+import Link from "next/link"
+import { useEffect, useState } from "react"
 
 const navLinks = [
   { href: "/#hero", label: "الرئيسية" },
@@ -13,7 +13,7 @@ const navLinks = [
   { href: "/#best-students", label: "لوحة الشرف" },
   { href: "/#schedule", label: "المواعيد" },
   { href: "/#contact", label: "تواصل معنا" },
-];
+]
 
 const quickLinks = [
   {
@@ -57,7 +57,7 @@ const quickLinks = [
     color: "#1B9AAA",
   },
   {
-    href: "https://sema3ny.vercel.app/",
+    href: "https://entqha.vercel.app/",
     icon: (
       <svg
         className="w-5 h-5"
@@ -97,20 +97,20 @@ const quickLinks = [
     label: "اجابات الكتب",
     color: "#EF476F",
   },
-];
+]
 
 export default function Header() {
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  const { status } = useSession();
+  const [isScrolled, setIsScrolled] = useState(false)
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false)
+  const { status } = useSession()
 
   useEffect(() => {
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 50);
-    };
-    window.addEventListener("scroll", handleScroll);
-    return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+      setIsScrolled(window.scrollY > 50)
+    }
+    window.addEventListener("scroll", handleScroll)
+    return () => window.removeEventListener("scroll", handleScroll)
+  }, [])
 
   return (
     <header
@@ -288,5 +288,5 @@ export default function Header() {
         )}
       </nav>
     </header>
-  );
+  )
 }

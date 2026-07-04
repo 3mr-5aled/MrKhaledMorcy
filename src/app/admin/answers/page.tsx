@@ -341,6 +341,11 @@ export default function AdminAnswersPage() {
       const matchesStatus = !filterStatus || answer.status === filterStatus;
       return matchesSearch && matchesType && matchesCategory && matchesStatus;
     });
+    // Sort by createdAt descending (most recently added first)
+    filtered.sort(
+      (a: any, b: any) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+    );
     return filtered;
   };
 

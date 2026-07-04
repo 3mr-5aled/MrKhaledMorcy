@@ -1,6 +1,6 @@
-"use client";
+"use client"
 
-import Link from "next/link";
+import Link from "next/link"
 
 export default function FloatingQuickLinks() {
   const links = [
@@ -48,7 +48,7 @@ export default function FloatingQuickLinks() {
     },
     {
       id: "pronunciation",
-      href: "https://sema3ny.vercel.app/",
+      href: "https://entqha.vercel.app/",
       icon: (
         <svg
           className="w-6 h-6"
@@ -88,7 +88,7 @@ export default function FloatingQuickLinks() {
       label: "اجابات الكتب",
       color: "#EF476F",
     },
-  ];
+  ]
 
   return (
     <div className="fixed left-4 top-1/2 -translate-y-1/2 z-40 hidden lg:block">
@@ -130,5 +130,5 @@ export default function FloatingQuickLinks() {
         </div>
       </div>
     </div>
-  );
+  )
 }

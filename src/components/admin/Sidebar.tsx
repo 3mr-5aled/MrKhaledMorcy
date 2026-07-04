@@ -1,9 +1,9 @@
-"use client";
+"use client"
 
-import { signOut } from "next-auth/react";
-import Image from "next/image";
-import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { signOut } from "next-auth/react"
+import Image from "next/image"
+import Link from "next/link"
+import { usePathname } from "next/navigation"
 
 const navItems = [
   {
@@ -177,14 +177,14 @@ const navItems = [
       </svg>
     ),
   },
-];
+]
 
 export default function Sidebar() {
-  const pathname = usePathname();
+  const pathname = usePathname()
 
   const handleSignOut = async () => {
-    await signOut({ callbackUrl: "/" });
-  };
+    await signOut({ callbackUrl: "/" })
+  }
 
   return (
     <aside className="h-screen w-64 bg-white border-l border-gray-200 flex flex-col shadow-sm sticky top-0">
@@ -209,7 +209,7 @@ export default function Sidebar() {
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
           {navItems.map((item) => {
-            const isActive = pathname === item.href;
+            const isActive = pathname === item.href
             return (
               <li key={item.href}>
                 <Link
@@ -225,7 +225,7 @@ export default function Sidebar() {
                   <span className="font-semibold">{item.label}</span>
                 </Link>
               </li>
-            );
+            )
           })}
         </ul>
       </nav>
@@ -272,5 +272,5 @@ export default function Sidebar() {
         </button>
       </div>
     </aside>
-  );
+  )
 }

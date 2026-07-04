@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "next/link"
 
 const quickLinks = [
   {
@@ -48,7 +48,7 @@ const quickLinks = [
     external: false,
   },
   {
-    href: "https://sema3ny.vercel.app/",
+    href: "https://entqha.vercel.app/",
     icon: (
       <svg
         className="w-10 h-10"
@@ -105,7 +105,7 @@ const quickLinks = [
     bgGradient: "from-[#EF476F] to-[#d63a5c]",
     external: false,
   },
-];
+]
 
 export default function QuickLinks() {
   return (
@@ -127,10 +127,10 @@ export default function QuickLinks() {
         {/* Quick Links Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           {quickLinks.map((link, index) => {
-            const Component = link.external ? "a" : Link;
+            const Component = link.external ? "a" : Link
             const extraProps = link.external
               ? { target: "_blank", rel: "noopener noreferrer" }
-              : {};
+              : {}
 
             return (
               <Component
@@ -200,10 +200,10 @@ export default function QuickLinks() {
                 {/* Decorative Circle */}
                 <div className="absolute -bottom-10 -left-10 w-40 h-40 rounded-full bg-white/10 group-hover:scale-150 transition-transform duration-500"></div>
               </Component>
-            );
+            )
           })}
         </div>
       </div>
     </section>
-  );
+  )
 }
