@@ -2,37 +2,9 @@
 
 import ImageEditor from "@/components/admin/ImageEditor";
 import PageHeader from "@/components/admin/PageHeader";
-import showToast from "@/lib/toast";
-import { useEffect, useState } from "react";
-
-type Student = {
-  id: string;
-  name: string;
-  gradeId: string;
-  studentGrade: number;
-  testGrade: number;
-  position: "FIRST" | "SECOND" | "THIRD" | "NONE";
-  image: string | null;
-  isVisible: boolean;
-  createdAt: string;
-  updatedAt: string;
-  grade: {
-    id: string;
-    name: string;
-    slug: string;
-    stage: string;
-    color: string | null;
-  };
-};
-
-type Grade = {
-  id: string;
-  name: string;
-  slug: string;
-  stage: string;
-  color: string | null;
-  order: number;
-};
+import StudentForm from "@/components/admin/students/StudentForm";
+import { useStudents, Student, Grade, emptyForm } from "@/hooks/useStudents";
+import { Pencil, Trash2, Plus } from "lucide-react";
 
 function StudentItem({
   student,
@@ -109,41 +81,17 @@ function StudentItem({
       <div className="flex gap-2">
         <button
           onClick={() => onEdit(student)}
-          className="rounded bg-blue-500 p-2 text-white hover:bg-blue-600"
+          className="rounded bg-blue-500 p-2 text-white hover:bg-blue-600 transition-colors"
           title="تعديل"
         >
-          <svg
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-            />
-          </svg>
+          <Pencil className="h-4 w-4" />
         </button>
         <button
           onClick={() => onDelete(student.id)}
-          className="rounded bg-red-500 p-2 text-white hover:bg-red-600"
+          className="rounded bg-red-500 p-2 text-white hover:bg-red-600 transition-colors"
           title="حذف"
         >
-          <svg
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-            />
-          </svg>
+          <Trash2 className="h-4 w-4" />
         </button>
       </div>
     </div>
@@ -151,213 +99,38 @@ function StudentItem({
 }
 
 export default function AdminStudentsPage() {
-  const [students, setStudents] = useState<Student[]>([]);
-  const [grades, setGrades] = useState<Grade[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editingStudent, setEditingStudent] = useState<Student | null>(null);
-  const [selectedStudents, setSelectedStudents] = useState<string[]>([]);
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    show: boolean;
-    ids: string[];
-  }>({ show: false, ids: [] });
-  const [formData, setFormData] = useState({
-    name: "",
-    gradeId: "",
-    studentGrade: 0,
-    testGrade: 0,
-    position: "NONE" as "FIRST" | "SECOND" | "THIRD" | "NONE",
-    image: "",
-    isVisible: true,
-  });
-  const [uploadingImage, setUploadingImage] = useState(false);
-  const [imagePreview, setImagePreview] = useState<string>("");
-  const [showImageEditor, setShowImageEditor] = useState(false);
-  const [editingImageUrl, setEditingImageUrl] = useState<string>("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const studentsPerPage = 10;
-
-  // Calculate pagination
-  const indexOfLastStudent = currentPage * studentsPerPage;
-  const indexOfFirstStudent = indexOfLastStudent - studentsPerPage;
-  const currentStudents = students.slice(
-    indexOfFirstStudent,
-    indexOfLastStudent,
-  );
-  const totalPages = Math.ceil(students.length / studentsPerPage);
-
-  const handlePageChange = (pageNumber: number) => {
-    setCurrentPage(pageNumber);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  };
-
-  useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [studentsResponse, gradesResponse] = await Promise.all([
-        fetch("/api/students"),
-        fetch("/api/grades"),
-      ]);
-
-      if (studentsResponse.ok) {
-        const studentsData = await studentsResponse.json();
-        setStudents(studentsData);
-      }
-
-      if (gradesResponse.ok) {
-        const gradesData = await gradesResponse.json();
-        setGrades(gradesData);
-      }
-    } catch (error) {
-      console.error("Error fetching data:", error);
-      showToast.error("حدث خطأ أثناء جلب البيانات");
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-
-    // Always open image editor for single file
-    const file = files[0];
-    const reader = new FileReader();
-    reader.onload = (e) => {
-      setEditingImageUrl(e.target?.result as string);
-      setShowImageEditor(true);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleImageEditorSave = async (blob: Blob) => {
-    setUploadingImage(true);
-    try {
-      const uploadFormData = new FormData();
-      uploadFormData.append("file", blob, "edited-image.jpg");
-      uploadFormData.append("studentId", editingStudent?.id || "temp");
-
-      const response = await fetch("/api/students/upload", {
-        method: "POST",
-        body: uploadFormData,
-      });
-
-      if (!response.ok) throw new Error("Upload failed");
-
-      const data = await response.json();
-      setFormData((prev) => ({ ...prev, image: data.path }));
-      setImagePreview(data.path);
-      setShowImageEditor(false);
-      showToast.success("تم رفع الصورة بنجاح");
-    } catch (error) {
-      console.error("Error uploading image:", error);
-      showToast.error("فشل رفع الصورة");
-    } finally {
-      setUploadingImage(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (
-      !formData.name ||
-      !formData.gradeId ||
-      formData.studentGrade === undefined ||
-      formData.testGrade === undefined ||
-      formData.testGrade < 1
-    ) {
-      showToast.error("يرجى ملء جميع الحقول المطلوبة بشكل صحيح");
-      return;
-    }
-
-    try {
-      const method = editingStudent ? "PUT" : "POST";
-      const url = editingStudent
-        ? `/api/students/${editingStudent.id}`
-        : "/api/students";
-
-      const response = await fetch(url, {
-        method,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
-      });
-
-      if (!response.ok) throw new Error();
-
-      showToast.success(
-        editingStudent ? "تم تحديث بيانات الطالب" : "تم إضافة الطالب",
-      );
-      setShowModal(false);
-      setEditingStudent(null);
-      setFormData({
-        name: "",
-        gradeId: "",
-        studentGrade: 0,
-        testGrade: 0,
-        position: "NONE",
-        image: "",
-        isVisible: true,
-      });
-      setImagePreview("");
-      fetchData();
-    } catch (error) {
-      console.error("Error saving student:", error);
-      showToast.error("حدث خطأ");
-    }
-  };
-
-  const handleDelete = async (ids: string[]) => {
-    try {
-      const promises = ids.map((id) =>
-        fetch(`/api/students/${id}`, { method: "DELETE" }),
-      );
-
-      await showToast.promise(Promise.all(promises), {
-        loading: "جاري الحذف...",
-        success: `تم حذف ${ids.length} طالب`,
-        error: "فشل حذف بعض الطلاب",
-      });
-
-      fetchData();
-      setSelectedStudents([]);
-      setDeleteConfirm({ show: false, ids: [] });
-    } catch (error) {
-      console.error("Delete error:", error);
-    }
-  };
-
-  const handleEdit = (student: Student) => {
-    setEditingStudent(student);
-    setFormData({
-      name: student.name,
-      gradeId: student.gradeId,
-      studentGrade: student.studentGrade,
-      testGrade: student.testGrade,
-      position: student.position,
-      image: student.image || "",
-      isVisible: student.isVisible,
-    });
-    setImagePreview(student.image || "");
-    setShowModal(true);
-  };
-
-  const handleSelectAll = () => {
-    if (selectedStudents.length === students.length) {
-      setSelectedStudents([]);
-    } else {
-      setSelectedStudents(students.map((s) => s.id));
-    }
-  };
-
-  const handleSelectStudent = (id: string) => {
-    setSelectedStudents((prev) =>
-      prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id],
-    );
-  };
+  const {
+    students,
+    grades,
+    loading,
+    showModal,
+    setShowModal,
+    editingStudent,
+    setEditingStudent,
+    selectedStudents,
+    setSelectedStudents,
+    deleteConfirm,
+    setDeleteConfirm,
+    formData,
+    setFormData,
+    uploadingImage,
+    imagePreview,
+    setImagePreview,
+    showImageEditor,
+    setShowImageEditor,
+    editingImageUrl,
+    currentPage,
+    currentStudents,
+    totalPages,
+    handlePageChange,
+    handleFileSelect,
+    handleImageEditorSave,
+    handleSubmit,
+    handleDelete,
+    handleEdit,
+    handleSelectAll,
+    handleSelectStudent,
+  } = useStudents();
 
   // Group grades by stage
   const gradesByStage = grades.reduce(
@@ -391,7 +164,7 @@ export default function AdminStudentsPage() {
                 onClick={() =>
                   setDeleteConfirm({ show: true, ids: selectedStudents })
                 }
-                className="rounded-lg bg-red-500 px-4 py-2 text-white hover:bg-red-600"
+                className="rounded-lg bg-red-500 px-4 py-2 text-white hover:bg-red-600 font-medium transition-all"
               >
                 حذف المحدد ({selectedStudents.length})
               </button>
@@ -399,21 +172,14 @@ export default function AdminStudentsPage() {
             <button
               onClick={() => {
                 setEditingStudent(null);
-                setFormData({
-                  name: "",
-                  gradeId: "",
-                  studentGrade: 0,
-                  testGrade: 0,
-                  position: "NONE",
-                  image: "",
-                  isVisible: true,
-                });
+                setFormData(emptyForm);
                 setImagePreview("");
                 setShowModal(true);
               }}
-              className="rounded-lg bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
+              className="rounded-lg bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 font-medium transition-all flex items-center gap-1"
             >
-              إضافة طالب
+              <Plus className="w-5 h-5" />
+              <span>إضافة طالب</span>
             </button>
           </div>
         }
@@ -442,12 +208,12 @@ export default function AdminStudentsPage() {
       {/* Bulk Actions */}
       <div className="rounded-lg bg-white p-4 shadow">
         <div className="flex items-center justify-between">
-          <label className="flex items-center gap-2">
+          <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
-              checked={selectedStudents.length === students.length}
+              checked={selectedStudents.length === students.length && students.length > 0}
               onChange={handleSelectAll}
-              className="h-5 w-5 rounded border-gray-300"
+              className="h-5 w-5 rounded border-gray-300 text-blue-500 focus:ring-blue-500"
             />
             <span className="text-sm font-medium text-gray-700">
               تحديد الكل ({students.length})
@@ -530,253 +296,27 @@ export default function AdminStudentsPage() {
 
       {/* Add/Edit Modal */}
       {showModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-4 max-h-[80vh] overflow-y-auto">
-            <h2 className="mb-3 text-lg font-bold text-gray-900">
-              {editingStudent ? "تعديل طالب" : "إضافة طالب"}
-            </h2>
-            <form onSubmit={handleSubmit} className="space-y-3">
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  صورة الطالب
-                </label>
-                <div className="mt-1 flex items-center gap-3">
-                  {imagePreview && (
-                    <img
-                      src={imagePreview}
-                      alt="Preview"
-                      className="h-16 w-16 rounded-full object-cover"
-                    />
-                  )}
-                  <label className="cursor-pointer rounded bg-gray-200 px-4 py-2 hover:bg-gray-300">
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={handleFileSelect}
-                      className="hidden"
-                    />
-                    {uploadingImage ? "جاري الرفع..." : "اختر صورة"}
-                  </label>
-                </div>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  اسم الطالب
-                </label>
-                <input
-                  type="text"
-                  value={formData.name}
-                  onChange={(e) =>
-                    setFormData({ ...formData, name: e.target.value })
-                  }
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
-                  required
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  الصف الدراسي
-                </label>
-                <select
-                  value={formData.gradeId}
-                  onChange={(e) =>
-                    setFormData({ ...formData, gradeId: e.target.value })
-                  }
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
-                  required
-                >
-                  <option value="">اختر الصف</option>
-                  {Object.entries(gradesByStage).map(([stage, stageGrades]) => (
-                    <optgroup key={stage} label={stage}>
-                      {stageGrades.map((grade) => (
-                        <option key={grade.id} value={grade.id}>
-                          {grade.name}
-                        </option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  درجة الطالب
-                </label>
-                <input
-                  type="number"
-                  value={formData.studentGrade || ""}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      studentGrade: e.target.value
-                        ? parseInt(e.target.value, 10)
-                        : 0,
-                    })
-                  }
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
-                  required
-                  min="0"
-                  placeholder="أدخل درجة الطالب"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  درجة الاختبار
-                </label>
-                <input
-                  type="number"
-                  value={formData.testGrade || ""}
-                  onChange={(e) =>
-                    setFormData({
-                      ...formData,
-                      testGrade: e.target.value
-                        ? parseInt(e.target.value, 10)
-                        : 0,
-                    })
-                  }
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
-                  required
-                  min="1"
-                  placeholder="أدخل درجة الاختبار"
-                />
-              </div>
-              <div>
-                <label className="block text-sm font-medium text-gray-700 mb-2">
-                  الترتيب
-                </label>
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="position"
-                      value="FIRST"
-                      checked={formData.position === "FIRST"}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          position: e.target.value as
-                            | "FIRST"
-                            | "SECOND"
-                            | "THIRD"
-                            | "NONE",
-                        })
-                      }
-                      className="h-4 w-4"
-                    />
-                    <span className="text-sm">🥇 الأول</span>
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="position"
-                      value="SECOND"
-                      checked={formData.position === "SECOND"}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          position: e.target.value as
-                            | "FIRST"
-                            | "SECOND"
-                            | "THIRD"
-                            | "NONE",
-                        })
-                      }
-                      className="h-4 w-4"
-                    />
-                    <span className="text-sm">🥈 الثاني</span>
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="position"
-                      value="THIRD"
-                      checked={formData.position === "THIRD"}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          position: e.target.value as
-                            | "FIRST"
-                            | "SECOND"
-                            | "THIRD"
-                            | "NONE",
-                        })
-                      }
-                      className="h-4 w-4"
-                    />
-                    <span className="text-sm">🥉 الثالث</span>
-                  </label>
-                  <label className="flex items-center gap-2">
-                    <input
-                      type="radio"
-                      name="position"
-                      value="NONE"
-                      checked={formData.position === "NONE"}
-                      onChange={(e) =>
-                        setFormData({
-                          ...formData,
-                          position: e.target.value as
-                            | "FIRST"
-                            | "SECOND"
-                            | "THIRD"
-                            | "NONE",
-                        })
-                      }
-                      className="h-4 w-4"
-                    />
-                    <span className="text-sm">بدون ترتيب</span>
-                  </label>
-                </div>
-              </div>
-              <div className="flex items-center gap-2">
-                <input
-                  type="checkbox"
-                  checked={formData.isVisible}
-                  onChange={(e) =>
-                    setFormData({ ...formData, isVisible: e.target.checked })
-                  }
-                  className="h-4 w-4 rounded border-gray-300"
-                />
-                <label className="text-sm font-medium text-gray-700">
-                  إظهار في لوحة الشرف
-                </label>
-              </div>
-              <div className="flex justify-end gap-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowModal(false);
-                    setEditingStudent(null);
-                    setFormData({
-                      name: "",
-                      gradeId: "",
-                      studentGrade: 0,
-                      testGrade: 0,
-                      position: "NONE",
-                      image: "",
-                      isVisible: true,
-                    });
-                    setImagePreview("");
-                  }}
-                  className="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
-                >
-                  إلغاء
-                </button>
-                <button
-                  type="submit"
-                  className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
-                  disabled={uploadingImage}
-                >
-                  {editingStudent ? "تحديث" : "إضافة"}
-                </button>
-              </div>
-            </form>
-          </div>
-        </div>
+        <StudentForm
+          formData={formData}
+          setFormData={setFormData}
+          gradesByStage={gradesByStage}
+          editingStudent={editingStudent}
+          onSubmit={handleSubmit}
+          onClose={() => {
+            setShowModal(false);
+            setEditingStudent(null);
+            setImagePreview("");
+          }}
+          imagePreview={imagePreview}
+          uploadingImage={uploadingImage}
+          handleFileSelect={handleFileSelect}
+        />
       )}
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm.show && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6">
+          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
             <h2 className="mb-4 text-xl font-bold text-gray-900">
               تأكيد الحذف
             </h2>
@@ -787,13 +327,13 @@ export default function AdminStudentsPage() {
             <div className="flex justify-end gap-2">
               <button
                 onClick={() => setDeleteConfirm({ show: false, ids: [] })}
-                className="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
+                className="rounded bg-gray-55/20 px-4 py-2 text-gray-700 hover:bg-gray-50 border border-gray-250 transition-all font-semibold"
               >
                 إلغاء
               </button>
               <button
                 onClick={() => handleDelete(deleteConfirm.ids)}
-                className="rounded bg-red-500 px-4 py-2 text-white hover:bg-red-600"
+                className="rounded bg-red-500 px-4 py-2 text-white hover:bg-red-600 transition-all font-semibold"
               >
                 حذف
               </button>
