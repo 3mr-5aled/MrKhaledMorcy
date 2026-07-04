@@ -4,6 +4,19 @@ import { getActivityMessage, getRecentActivities } from "@/lib/activity";
 import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getServerSession } from "next-auth/next";
+import { 
+  GraduationCap, 
+  Layers, 
+  BookOpen, 
+  CheckSquare, 
+  ClipboardList, 
+  Video, 
+  FolderOpen, 
+  Plus, 
+  UploadCloud, 
+  Pencil, 
+  Trash2 
+} from "lucide-react";
 
 export const dynamic = "force-dynamic";
 
@@ -44,141 +57,43 @@ export default async function AdminDashboard() {
           title="المراحل الدراسية"
           value={gradesCount}
           color="#1B9AAA"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-              />
-            </svg>
-          }
+          icon={<GraduationCap className="w-7 h-7" />}
         />
         <StatsCard
           title="الوحدات"
           value={unitsCount}
           color="#06D6A0"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-              />
-            </svg>
-          }
+          icon={<Layers className="w-7 h-7" />}
         />
         <StatsCard
           title="الدروس"
           value={lessonsCount}
           color="#FFC43D"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-              />
-            </svg>
-          }
+          icon={<BookOpen className="w-7 h-7" />}
         />
         <StatsCard
           title="الإجابات"
           value={answersCount}
           color="#EF476F"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-              />
-            </svg>
-          }
+          icon={<CheckSquare className="w-7 h-7" />}
         />
         <StatsCard
           title="الاختبارات"
           value={quizzesCount}
           color="#9B59B6"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
-              />
-            </svg>
-          }
+          icon={<ClipboardList className="w-7 h-7" />}
         />
         <StatsCard
           title="Sessions"
           value={sessionsCount}
           color="#F59E0B"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-              />
-            </svg>
-          }
+          icon={<Video className="w-7 h-7" />}
         />
         <StatsCard
           title="الملفات"
           value={filesCount}
           color="#3B82F6"
-          icon={
-            <svg
-              className="w-7 h-7"
-              fill="none"
-              stroke="currentColor"
-              viewBox="0 0 24 24"
-            >
-              <path
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                strokeWidth={2}
-                d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-              />
-            </svg>
-          }
+          icon={<FolderOpen className="w-7 h-7" />}
         />
       </div>
 
@@ -191,19 +106,7 @@ export default async function AdminDashboard() {
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#1B9AAA]/10 to-[#06D6A0]/10 hover:shadow-md transition-all duration-300 group"
           >
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#1B9AAA] to-[#06D6A0] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <svg
-                className="w-6 h-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
+              <Plus className="w-6 h-6 text-white" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">إضافة مرحلة دراسية</h3>
@@ -216,19 +119,7 @@ export default async function AdminDashboard() {
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#06D6A0]/10 to-[#FFC43D]/10 hover:shadow-md transition-all duration-300 group"
           >
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#06D6A0] to-[#FFC43D] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <svg
-                className="w-6 h-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
+              <Plus className="w-6 h-6 text-white" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">إضافة وحدة</h3>
@@ -241,19 +132,7 @@ export default async function AdminDashboard() {
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#FFC43D]/10 to-[#EF476F]/10 hover:shadow-md transition-all duration-300 group"
           >
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#FFC43D] to-[#EF476F] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <svg
-                className="w-6 h-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                />
-              </svg>
+              <UploadCloud className="w-6 h-6 text-white" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">رفع إجابات</h3>
@@ -266,19 +145,7 @@ export default async function AdminDashboard() {
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#3B82F6]/10 to-[#2563EB]/10 hover:shadow-md transition-all duration-300 group"
           >
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#3B82F6] to-[#2563EB] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <svg
-                className="w-6 h-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-                />
-              </svg>
+              <FolderOpen className="w-6 h-6 text-white" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">إدارة الملفات</h3>
@@ -291,19 +158,7 @@ export default async function AdminDashboard() {
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#9B59B6]/10 to-[#8E44AD]/10 hover:shadow-md transition-all duration-300 group"
           >
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#9B59B6] to-[#8E44AD] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <svg
-                className="w-6 h-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
+              <Plus className="w-6 h-6 text-white" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">إضافة اختبار</h3>
@@ -316,19 +171,7 @@ export default async function AdminDashboard() {
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#FFC43D]/10 to-[#F59E0B]/10 hover:shadow-md transition-all duration-300 group"
           >
             <div className="w-12 h-12 rounded-lg bg-gradient-to-br from-[#FFC43D] to-[#F59E0B] flex items-center justify-center group-hover:scale-110 transition-transform">
-              <svg
-                className="w-6 h-6 text-white"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                />
-              </svg>
+              <Plus className="w-6 h-6 text-white" />
             </div>
             <div>
               <h3 className="font-bold text-gray-900">إضافة حصة مباشرة</h3>
@@ -362,49 +205,13 @@ export default async function AdminDashboard() {
                   }`}
                 >
                   {activity.action === "CREATE" && (
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M12 6v6m0 0v6m0-6h6m-6 0H6"
-                      />
-                    </svg>
+                    <Plus className="w-5 h-5" />
                   )}
                   {activity.action === "UPDATE" && (
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                      />
-                    </svg>
+                    <Pencil className="w-5 h-5" />
                   )}
                   {activity.action === "DELETE" && (
-                    <svg
-                      className="w-5 h-5"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                      />
-                    </svg>
+                    <Trash2 className="w-5 h-5" />
                   )}
                 </div>
                 <div className="flex-1 min-w-0">
