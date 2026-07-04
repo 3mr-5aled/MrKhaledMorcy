@@ -1,8 +1,6 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
-import { NextResponse } from "next/server";
+import { apiError, apiSuccess, apiValidationError, getAuthSession, unauthorizedResponse } from "@/lib/apiResponse";
 import { z } from "zod";
 
 const gradeSchema = z.object({
@@ -32,22 +30,19 @@ export async function GET() {
       },
     });
 
-    return NextResponse.json(grades);
+    return apiSuccess(grades);
   } catch (error) {
     console.error("Error fetching grades:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء جلب المراحل الدراسية" },
-      { status: 500 },
-    );
+    return apiError("حدث خطأ أثناء جلب المراحل الدراسية");
   }
 }
 
 // POST create new grade
 export async function POST(request: Request) {
   try {
-    const session = (await getServerSession(authOptions)) as any;
+    const session = await getAuthSession();
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorizedResponse();
     }
 
     const body = await request.json();
@@ -72,19 +67,13 @@ export async function POST(request: Request) {
       userId: session.user.id,
     });
 
-    return NextResponse.json(grade, { status: 201 });
+    return apiSuccess(grade, 201);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
+      return apiValidationError(error.issues);
     }
 
     console.error("Error creating grade:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء إنشاء المرحلة الدراسية" },
-      { status: 500 },
-    );
+    return apiError("حدث خطأ أثناء إنشاء المرحلة الدراسية");
   }
 }

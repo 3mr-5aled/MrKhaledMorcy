@@ -1,8 +1,6 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
-import { NextResponse } from "next/server";
+import { apiError, apiSuccess, apiValidationError, getAuthSession, unauthorizedResponse } from "@/lib/apiResponse";
 import { z } from "zod";
 
 const unitSchema = z.object({
@@ -35,21 +33,18 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json(units);
+    return apiSuccess(units);
   } catch (error) {
     console.error("Error fetching units:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء جلب الوحدات" },
-      { status: 500 },
-    );
+    return apiError("حدث خطأ أثناء جلب الوحدات");
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const session = (await getServerSession(authOptions)) as any;
+    const session = await getAuthSession();
     if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+      return unauthorizedResponse();
     }
 
     const body = await request.json();
@@ -75,19 +70,13 @@ export async function POST(request: Request) {
       userId: session.user.id,
     });
 
-    return NextResponse.json(unit, { status: 201 });
+    return apiSuccess(unit, 201);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
+      return apiValidationError(error.issues);
     }
 
     console.error("Error creating unit:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء إنشاء الوحدة" },
-      { status: 500 },
-    );
+    return apiError("حدث خطأ أثناء إنشاء الوحدة");
   }
 }
