@@ -242,20 +242,29 @@ export default function AdminLessonsPage() {
     let filtered = lessons;
     if (selectedUnitFilter) {
       filtered = filtered.filter((l) => l.unitId === selectedUnitFilter);
+      return filtered.sort((a, b) => a.order - b.order);
     } else if (selectedGradeFilter) {
       const gradeUnitIds = units
         .filter((u) => u.gradeId === selectedGradeFilter)
         .map((u) => u.id);
       filtered = filtered.filter((l) => gradeUnitIds.includes(l.unitId));
     }
-    return filtered.sort((a, b) => a.order - b.order);
+    return filtered.sort((a, b) => {
+      const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+      const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+      return timeB - timeA;
+    });
   };
 
   const groupedLessons = units.map((unit) => ({
     unit,
     lessons: lessons
       .filter((l) => l.unitId === unit.id)
-      .sort((a, b) => a.order - b.order),
+      .sort((a, b) => {
+        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
+        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
+        return timeB - timeA;
+      }),
   }));
 
   const filteredUnits = formData.gradeId

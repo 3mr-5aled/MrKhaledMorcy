@@ -28,6 +28,8 @@ export type Lesson = {
   order: number;
   unit?: Pick<Unit, "id" | "name" | "gradeId"> & { grade?: Pick<Grade, "id" | "name"> };
   _count?: { answers: number };
+  createdAt?: string;
+  updatedAt?: string;
 };
 
 export type AnswerType = "PDF" | "IMAGE" | "YOUTUBE" | "DRIVE" | "EXTERNAL_LINK";

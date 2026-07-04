@@ -86,7 +86,7 @@ export default function FileManagerPage() {
       <div className="mb-6 grid grid-cols-1 gap-6 md:grid-cols-4">
         <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-bold">إجمالي الملفات</div>
-          <div className="mt-1 text-3xl font-extrabold text-blue-600">
+          <div className="mt-1 text-3xl font-extrabold text-[#1B9AAA]">
             {stats.totalFiles}
           </div>
           <div className="mt-1.5 text-xs text-gray-500 font-mono">
@@ -95,7 +95,7 @@ export default function FileManagerPage() {
         </div>
         <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-bold">ملفات يتيمة</div>
-          <div className="mt-1 text-3xl font-extrabold text-yellow-600">
+          <div className="mt-1 text-3xl font-extrabold text-[#D97706]">
             {stats.orphanedFiles}
           </div>
           <div className="mt-1.5 text-xs text-gray-500 font-mono">
@@ -104,7 +104,7 @@ export default function FileManagerPage() {
         </div>
         <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
           <div className="text-sm text-gray-500 font-bold">ملفات نشطة</div>
-          <div className="mt-1 text-3xl font-extrabold text-green-600">
+          <div className="mt-1 text-3xl font-extrabold text-[#06D6A0]">
             {stats.totalFiles - stats.orphanedFiles}
           </div>
           <div className="mt-1.5 text-xs text-gray-500 font-mono">
@@ -129,7 +129,7 @@ export default function FileManagerPage() {
         <button
           onClick={handleScanOrphans}
           disabled={scanning}
-          className="flex items-center rounded-xl bg-blue-600 px-4 py-2.5 text-white font-bold transition-all hover:bg-blue-700 disabled:opacity-50 gap-2 text-sm"
+          className="flex items-center rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] px-4 py-2.5 text-white font-bold hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all disabled:opacity-50 gap-2 text-sm"
         >
           <RefreshCw className={`h-4 w-4 ${scanning ? "animate-spin" : ""}`} />
           <span>{scanning ? "جاري الفحص..." : "فحص الملفات اليتيمة"}</span>
@@ -138,7 +138,7 @@ export default function FileManagerPage() {
         <button
           onClick={() => setShowDeleteModal(true)}
           disabled={selectedFiles.size === 0}
-          className="flex items-center rounded-xl bg-[#EF476F] px-4 py-2.5 text-white font-bold transition-all hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50 gap-2 text-sm"
+          className="flex items-center rounded-xl bg-gradient-to-r from-[#EF476F] to-red-600 px-4 py-2.5 text-white font-bold hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all disabled:cursor-not-allowed disabled:opacity-50 gap-2 text-sm"
         >
           <Trash2 className="h-4 w-4" />
           <span>حذف المحدد ({selectedFiles.size})</span>
@@ -149,7 +149,7 @@ export default function FileManagerPage() {
             onClick={() => setViewMode("list")}
             className={`rounded-lg p-2 transition-all ${
               viewMode === "list"
-                ? "bg-white text-blue-600 shadow-sm border border-gray-200"
+                ? "bg-white text-[#1B9AAA] shadow-sm border border-gray-200"
                 : "text-gray-500 hover:text-gray-800"
             }`}
             title="عرض قائمة"
@@ -160,7 +160,7 @@ export default function FileManagerPage() {
             onClick={() => setViewMode("grid")}
             className={`rounded-lg p-2 transition-all ${
               viewMode === "grid"
-                ? "bg-white text-blue-600 shadow-sm border border-gray-200"
+                ? "bg-white text-[#1B9AAA] shadow-sm border border-gray-200"
                 : "text-gray-500 hover:text-gray-800"
             }`}
             title="عرض شبكة"
@@ -179,7 +179,7 @@ export default function FileManagerPage() {
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
           >
             <option value="">الكل</option>
             <option value="PDF">PDF</option>
@@ -194,7 +194,7 @@ export default function FileManagerPage() {
           <select
             value={filterUsedIn}
             onChange={(e) => setFilterUsedIn(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
           >
             <option value="">الكل</option>
             <option value="ANSWER">إجابات</option>
@@ -209,7 +209,7 @@ export default function FileManagerPage() {
           <select
             value={filterOrphaned}
             onChange={(e) => setFilterOrphaned(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
           >
             <option value="">الكل</option>
             <option value="false">مرتبط</option>
@@ -223,7 +223,7 @@ export default function FileManagerPage() {
           <select
             value={filterActive}
             onChange={(e) => setFilterActive(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
           >
             <option value="">الكل</option>
             <option value="true">نشط</option>
@@ -237,7 +237,7 @@ export default function FileManagerPage() {
           <select
             value={sortBy}
             onChange={(e) => setSortBy(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
           >
             <option value="createdAt">تاريخ الإنشاء</option>
             <option value="updatedAt">تاريخ التعديل</option>
@@ -251,7 +251,7 @@ export default function FileManagerPage() {
           <select
             value={sortOrder}
             onChange={(e) => setSortOrder(e.target.value)}
-            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-blue-500 focus:border-transparent outline-none transition-all"
+            className="w-full rounded-xl border border-gray-300 p-2.5 text-sm focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
           >
             <option value="desc">تنازلي</option>
             <option value="asc">تصاعدي</option>
@@ -275,7 +275,7 @@ export default function FileManagerPage() {
       {loading ? (
         <div className="flex h-64 items-center justify-center">
           <div className="text-center">
-            <RefreshCw className="mx-auto h-10 w-10 animate-spin text-blue-600 mb-2" />
+            <RefreshCw className="mx-auto h-10 w-10 animate-spin text-[#1B9AAA] mb-2" />
             <p className="text-gray-600 font-medium">جاري التحميل...</p>
           </div>
         </div>
@@ -297,7 +297,7 @@ export default function FileManagerPage() {
                       type="checkbox"
                       checked={selectedFiles.size === files.length && files.length > 0}
                       onChange={selectAll}
-                      className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                      className="h-4 w-4 rounded border-gray-300 text-[#1B9AAA] focus:ring-[#1B9AAA] cursor-pointer"
                     />
                   </th>
                   <th className="p-4 text-right text-sm font-bold text-gray-700">
@@ -330,7 +330,7 @@ export default function FileManagerPage() {
                     <tr
                       key={file.id}
                       className={`transition-colors hover:bg-gray-50 ${
-                        isSelected ? "bg-blue-50/40" : ""
+                        isSelected ? "bg-[#1B9AAA]/5" : ""
                       }`}
                     >
                       <td className="p-4">
@@ -338,7 +338,7 @@ export default function FileManagerPage() {
                           type="checkbox"
                           checked={isSelected}
                           onChange={() => toggleFileSelection(file.id)}
-                          className="h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                          className="h-4 w-4 rounded border-gray-300 text-[#1B9AAA] focus:ring-[#1B9AAA] cursor-pointer"
                         />
                       </td>
                       <td className="p-4">
@@ -355,17 +355,17 @@ export default function FileManagerPage() {
                             </div>
                           )}
                           <div className="min-w-0 flex-1">
-                            <div className="truncate text-sm font-bold text-gray-900">
+                            <div className="truncate text-sm font-bold text-gray-900" title={file.originalName}>
                               {file.originalName}
                             </div>
-                            <div className="truncate text-xs text-gray-500 font-mono mt-0.5">
+                            <div className="truncate text-xs text-gray-500 font-mono mt-0.5 max-w-[200px] md:max-w-[350px]" title={file.path}>
                               {file.path}
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="p-4">
-                        <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                        <span className="rounded-full bg-[#1B9AAA]/10 px-2 py-0.5 text-xs font-semibold text-[#1B9AAA]">
                           {file.type}
                         </span>
                       </td>
@@ -376,9 +376,9 @@ export default function FileManagerPage() {
                         <span
                           className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                             file.usedIn === "ANSWER"
-                              ? "bg-green-100 text-green-800"
+                              ? "bg-[#06D6A0]/10 text-[#059669]"
                               : file.usedIn === "STUDENT"
-                                ? "bg-purple-100 text-purple-800"
+                                ? "bg-purple-50 text-purple-600 border border-purple-100"
                                 : "bg-gray-100 text-gray-800"
                           }`}
                         >
@@ -393,8 +393,8 @@ export default function FileManagerPage() {
                           <span
                             className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
                               file.isOrphaned
-                                ? "bg-yellow-100 text-yellow-800"
-                                : "bg-green-100 text-green-800"
+                                ? "bg-[#FFC43D]/10 text-[#B45309]"
+                                : "bg-[#06D6A0]/10 text-[#059669]"
                             }`}
                           >
                             {file.isOrphaned ? "يتيم" : "مرتبط"}
@@ -411,7 +411,7 @@ export default function FileManagerPage() {
                                   setSelectedFileForVersions(file);
                                   setShowVersionsModal(true);
                                 }}
-                                className="rounded p-1.5 text-blue-600 hover:bg-blue-50 transition-colors"
+                                className="rounded p-1.5 text-[#1B9AAA] hover:bg-[#1B9AAA]/10 transition-colors"
                                 title="عرض الإصدارات"
                               >
                                 <History className="h-4 w-4" />
@@ -421,7 +421,7 @@ export default function FileManagerPage() {
                               href={file.path}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="rounded p-1.5 text-green-600 hover:bg-green-50 transition-colors"
+                              className="rounded p-1.5 text-[#06D6A0] hover:bg-[#06D6A0]/10 transition-colors"
                               title="فتح الملف"
                             >
                               <ExternalLink className="h-4 w-4" />
@@ -442,17 +442,17 @@ export default function FileManagerPage() {
               return (
                 <div
                   key={file.id}
-                  className={`relative rounded-2xl border-2 p-4 transition-all hover:shadow-lg ${
+                  className={`relative rounded-2xl border-2 p-4 transition-all hover:shadow-md ${
                     isSelected
-                      ? "border-blue-500 bg-blue-50/30"
-                      : "border-gray-200 bg-white"
+                      ? "border-[#1B9AAA] bg-[#1B9AAA]/5 ring-2 ring-[#1B9AAA]/10"
+                      : "border-gray-150 hover:border-gray-300 bg-white shadow-sm"
                   }`}
                 >
                   <input
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => toggleFileSelection(file.id)}
-                    className="absolute left-3 top-3 h-4 w-4 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
+                    className="absolute left-3 top-3 h-4 w-4 rounded border-gray-300 text-[#1B9AAA] focus:ring-[#1B9AAA] cursor-pointer"
                   />
                   {file.type === "IMAGE" ? (
                     <img
@@ -475,13 +475,13 @@ export default function FileManagerPage() {
                     <span
                       className={`rounded-full px-2 py-0.5 text-[10px] font-bold ${
                         file.isOrphaned
-                          ? "bg-yellow-100 text-yellow-800"
-                          : "bg-green-100 text-green-800"
+                          ? "bg-[#FFC43D]/10 text-[#B45309]"
+                          : "bg-[#06D6A0]/10 text-[#059669]"
                       }`}
                     >
                       {file.isOrphaned ? "يتيم" : "مرتبط"}
                     </span>
-                    <span className="rounded-full bg-blue-100 px-2 py-0.5 text-[10px] font-bold text-blue-800">
+                    <span className="rounded-full bg-[#1B9AAA]/10 px-2 py-0.5 text-[10px] font-bold text-[#1B9AAA]">
                       {file.type}
                     </span>
                   </div>

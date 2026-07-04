@@ -6,6 +6,7 @@ import {
   sanitizeFilename,
   validateFileSize,
   validateFileType,
+  createFileRecord,
 } from "@/lib/fileUtils";
 import {
   calculateSizeReduction,
@@ -146,6 +147,33 @@ export async function POST(request: Request) {
           `${storagePath}/${thumbnailFileName}`,
         );
 
+        // Register file records in database
+        try {
+          await createFileRecord(
+            optimizedUrl,
+            "IMAGE",
+            optimizedBuffer.length,
+            file.name,
+            "image/webp",
+            "STUDENT",
+            studentId || null,
+            session?.user?.id || null,
+          );
+
+          await createFileRecord(
+            thumbnailUrl,
+            "THUMBNAIL",
+            thumbnailBuffer.length,
+            thumbnailFileName,
+            "image/webp",
+            "STUDENT",
+            studentId || null,
+            session?.user?.id || null,
+          );
+        } catch (dbError) {
+          console.error("Error creating student image file record:", dbError);
+        }
+
         const reduction = calculateSizeReduction(
           buffer.length,
           optimizedBuffer.length,
@@ -217,6 +245,33 @@ export async function POST(request: Request) {
         // Convert to web paths
         const optimizedWebPath = getWebPath(optimizationResult.optimizedPath);
         const thumbnailWebPath = getWebPath(optimizationResult.thumbnailPath);
+
+        // Register file records in database
+        try {
+          await createFileRecord(
+            optimizedWebPath,
+            "IMAGE",
+            optimizationResult.optimizedSize,
+            file.name,
+            "image/webp",
+            "STUDENT",
+            studentId || null,
+            session?.user?.id || null,
+          );
+
+          await createFileRecord(
+            thumbnailWebPath,
+            "THUMBNAIL",
+            optimizationResult.thumbnailSize,
+            `${baseName}-thumb.webp`,
+            "image/webp",
+            "STUDENT",
+            studentId || null,
+            session?.user?.id || null,
+          );
+        } catch (dbError) {
+          console.error("Error creating student local image file record:", dbError);
+        }
 
         const reduction = calculateSizeReduction(
           optimizationResult.originalSize,

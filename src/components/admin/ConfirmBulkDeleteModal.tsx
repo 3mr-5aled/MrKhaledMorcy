@@ -125,10 +125,10 @@ export default function ConfirmBulkDeleteModal({
             {Object.entries(typeBreakdown).map(([type, count]) => (
               <div
                 key={type}
-                className="rounded-full bg-blue-100 px-3 py-1 text-sm"
+                className="rounded-full bg-[#1B9AAA]/10 px-3 py-1 text-sm"
               >
                 <span className="font-medium">{type}:</span>{" "}
-                <span className="text-blue-700">{count}</span>
+                <span className="text-[#1B9AAA]">{count}</span>
               </div>
             ))}
           </div>
@@ -202,7 +202,7 @@ export default function ConfirmBulkDeleteModal({
             value={reason}
             onChange={(e) => setReason(e.target.value)}
             placeholder="اكتب سبب حذف هذه الملفات..."
-            className="w-full rounded-lg border border-gray-300 p-3 text-sm focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-200"
+            className="w-full rounded-xl border border-gray-300 p-3 text-sm focus:border-[#1B9AAA] focus:outline-none focus:ring-2 focus:ring-[#1B9AAA]/20 transition-all"
             rows={3}
             disabled={isDeleting}
           />
@@ -215,7 +215,7 @@ export default function ConfirmBulkDeleteModal({
               type="checkbox"
               checked={understood}
               onChange={(e) => setUnderstood(e.target.checked)}
-              className="ml-3 mt-1 h-5 w-5 rounded border-gray-300 text-red-600 focus:ring-red-500"
+              className="ml-3 mt-1 h-5 w-5 rounded border-gray-300 text-[#EF476F] focus:ring-[#EF476F]"
               disabled={isDeleting}
             />
             <span className="text-sm text-red-900">
@@ -239,7 +239,7 @@ export default function ConfirmBulkDeleteModal({
           <button
             onClick={handleConfirm}
             disabled={!understood || isDeleting}
-            className="flex items-center rounded-lg bg-red-600 px-6 py-2 text-white transition-colors hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex items-center rounded-xl bg-gradient-to-r from-[#EF476F] to-red-600 px-6 py-2 text-white font-bold hover:shadow-lg hover:scale-[1.02] active:scale-[0.98] transition-all disabled:cursor-not-allowed disabled:opacity-50"
           >
             {isDeleting ? (
               <>

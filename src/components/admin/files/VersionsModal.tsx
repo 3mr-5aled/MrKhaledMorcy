@@ -80,7 +80,7 @@ export default function VersionsModal({
                   </div>
                   <button
                     onClick={() => handleRestore(version.versionNumber)}
-                    className="rounded-xl bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 font-semibold transition-colors"
+                    className="rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] px-4 py-2 text-sm text-white hover:shadow-lg font-semibold transition-all hover:scale-[1.02] active:scale-[0.98]"
                   >
                     استعادة
                   </button>

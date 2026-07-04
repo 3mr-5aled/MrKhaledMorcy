@@ -322,16 +322,18 @@ export function useAnswers() {
   };
 
   const getFilteredAnswers = () => {
-    return answers.filter((answer: Answer) => {
-      const matchesSearch =
-        answer.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        answer.description?.toLowerCase().includes(searchQuery.toLowerCase());
-      const matchesType = !filterType || answer.type === filterType;
-      const matchesCategory =
-        !filterCategory || answer.categoryType === filterCategory;
-      const matchesStatus = !filterStatus || answer.status === filterStatus;
-      return matchesSearch && matchesType && matchesCategory && matchesStatus;
-    });
+    return answers
+      .filter((answer: Answer) => {
+        const matchesSearch =
+          answer.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          answer.description?.toLowerCase().includes(searchQuery.toLowerCase());
+        const matchesType = !filterType || answer.type === filterType;
+        const matchesCategory =
+          !filterCategory || answer.categoryType === filterCategory;
+        const matchesStatus = !filterStatus || answer.status === filterStatus;
+        return matchesSearch && matchesType && matchesCategory && matchesStatus;
+      })
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   };
 
   const getPaginatedAnswers = () => {

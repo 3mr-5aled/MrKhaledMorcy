@@ -73,7 +73,10 @@ export function useStudents() {
 
       if (studentsResponse.ok) {
         const studentsData = await studentsResponse.json();
-        setStudents(studentsData);
+        const sorted = [...studentsData].sort(
+          (a: Student, b: Student) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        setStudents(sorted);
       }
 
       if (gradesResponse.ok) {

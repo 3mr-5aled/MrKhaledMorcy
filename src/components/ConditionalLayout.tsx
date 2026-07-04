@@ -1,6 +1,5 @@
 "use client";
 
-import FloatingQuickLinks from "@/components/FloatingQuickLinks";
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
@@ -20,9 +19,6 @@ export function ConditionalLayout({ children }: { children: React.ReactNode }) {
       {!isAdminPage && !isQuizPage && !isMaintenancePage && <Footer />}
       {!isAdminPage && !isQuizPage && !isMaintenancePage && (
         <FloatingWhatsApp />
-      )}
-      {!isAdminPage && !isQuizPage && !isMaintenancePage && (
-        <FloatingQuickLinks />
       )}
     </>
   );
