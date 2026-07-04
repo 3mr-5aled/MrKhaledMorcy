@@ -1,6 +1,7 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
+import { useCrudPage } from "@/hooks/useCrudPage";
 import showToast from "@/lib/toast";
 import {
   closestCenter,
@@ -125,19 +126,29 @@ function SortableUnitItem({
 }
 
 export default function AdminUnitsPage() {
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [grades, setGrades] = useState<Grade[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editingUnit, setEditingUnit] = useState<Unit | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    show: boolean;
-    id: string | null;
-  }>({ show: false, id: null });
-  const [formData, setFormData] = useState({
-    name: "",
-    gradeId: "",
+  const {
+    items: units,
+    setItems: setUnits,
+    isLoading: loading,
+    showForm: showModal,
+    editingItem: editingUnit,
+    deleteConfirm,
+    formData,
+    setFormData,
+    setShowForm: setShowModal,
+    setEditingItem: setEditingUnit,
+    setDeleteConfirm,
+    fetchItems: fetchUnits,
+    handleDelete,
+    openCreateForm,
+    closeForm,
+  } = useCrudPage<Unit, { name: string; gradeId: string }>({
+    apiPath: "/api/units",
+    defaultFormData: { name: "", gradeId: "" },
+    entityLabel: "الوحدة",
   });
+
+  const [grades, setGrades] = useState<Grade[]>([]);
   const [selectedGradeFilter, setSelectedGradeFilter] = useState<string>("");
 
   const sensors = useSensors(
@@ -148,31 +159,11 @@ export default function AdminUnitsPage() {
   );
 
   useEffect(() => {
-    fetchData();
+    fetch("/api/grades")
+      .then((res) => res.json())
+      .then(setGrades)
+      .catch(() => showToast.error("حدث خطأ أثناء جلب المراحل الدراسية"));
   }, []);
-
-  const fetchData = async () => {
-    try {
-      const [unitsRes, gradesRes] = await Promise.all([
-        fetch("/api/units"),
-        fetch("/api/grades"),
-      ]);
-
-      if (unitsRes.ok) {
-        const unitsData = await unitsRes.json();
-        setUnits(unitsData);
-      }
-
-      if (gradesRes.ok) {
-        const gradesData = await gradesRes.json();
-        setGrades(gradesData);
-      }
-    } catch (error) {
-      showToast.error("حدث خطأ أثناء جلب البيانات");
-    } finally {
-      setLoading(false);
-    }
-  };
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -216,10 +207,10 @@ export default function AdminUnitsPage() {
         error: "فشل تحديث الترتيب",
       });
 
-      fetchData();
+      fetchUnits();
     } catch (error) {
       showToast.error("فشل تحديث الترتيب");
-      fetchData(); // Revert on error
+      fetchUnits(); // Revert on error
     }
   };
 
@@ -253,26 +244,10 @@ export default function AdminUnitsPage() {
       if (!response.ok) throw new Error();
 
       showToast.success(editingUnit ? "تم تحديث الوحدة" : "تم إضافة الوحدة");
-      setShowModal(false);
-      setEditingUnit(null);
-      setFormData({ name: "", gradeId: "" });
-      fetchData();
+      closeForm();
+      fetchUnits();
     } catch (error) {
       showToast.error("حدث خطأ");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await showToast.promise(fetch(`/api/units/${id}`, { method: "DELETE" }), {
-        loading: "جاري الحذف...",
-        success: "تم حذف الوحدة",
-        error: "فشل حذف الوحدة",
-      });
-      setDeleteConfirm({ show: false, id: null });
-      fetchData();
-    } catch (error) {
-      console.error("Delete error:", error);
     }
   };
 
@@ -315,11 +290,7 @@ export default function AdminUnitsPage() {
         description="إدارة الوحدات الدراسية لكل المراحل"
         action={
           <button
-            onClick={() => {
-              setEditingUnit(null);
-              setFormData({ name: "", gradeId: "" });
-              setShowModal(true);
-            }}
+            onClick={openCreateForm}
             className="rounded-lg bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
           >
             إضافة وحدة
@@ -415,11 +386,7 @@ export default function AdminUnitsPage() {
       {showModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
-          onClick={() => {
-            setShowModal(false);
-            setEditingUnit(null);
-            setFormData({ name: "", gradeId: "" });
-          }}
+          onClick={closeForm}
         >
           <div
             className="w-full max-w-md rounded-2xl bg-white shadow-2xl"
@@ -431,11 +398,7 @@ export default function AdminUnitsPage() {
                   {editingUnit ? "تعديل الوحدة" : "إضافة وحدة جديدة"}
                 </h2>
                 <button
-                  onClick={() => {
-                    setShowModal(false);
-                    setEditingUnit(null);
-                    setFormData({ name: "", gradeId: "" });
-                  }}
+                  onClick={closeForm}
                   className="text-gray-400 hover:text-gray-600"
                 >
                   <svg
@@ -498,11 +461,7 @@ export default function AdminUnitsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowModal(false);
-                    setEditingUnit(null);
-                    setFormData({ name: "", gradeId: "" });
-                  }}
+                  onClick={closeForm}
                   className="px-4 py-3 bg-white border-2 border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
                 >
                   إلغاء

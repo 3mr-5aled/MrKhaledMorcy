@@ -1,6 +1,7 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
+import { useCrudPage } from "@/hooks/useCrudPage";
 import showToast from "@/lib/toast";
 import {
   closestCenter,
@@ -126,21 +127,30 @@ function SortableLessonItem({
 }
 
 export default function AdminLessonsPage() {
-  const [lessons, setLessons] = useState<Lesson[]>([]);
+  const {
+    items: lessons,
+    setItems: setLessons,
+    isLoading: loading,
+    showForm: showModal,
+    editingItem: editingLesson,
+    deleteConfirm,
+    formData,
+    setFormData,
+    setShowForm: setShowModal,
+    setEditingItem: setEditingLesson,
+    setDeleteConfirm,
+    fetchItems: fetchLessons,
+    handleDelete,
+    openCreateForm,
+    closeForm,
+  } = useCrudPage<Lesson, { name: string; gradeId: string; unitId: string }>({
+    apiPath: "/api/lessons",
+    defaultFormData: { name: "", gradeId: "", unitId: "" },
+    entityLabel: "الدرس",
+  });
+
   const [units, setUnits] = useState<Unit[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editingLesson, setEditingLesson] = useState<Lesson | null>(null);
-  const [deleteConfirm, setDeleteConfirm] = useState<{
-    show: boolean;
-    id: string | null;
-  }>({ show: false, id: null });
-  const [formData, setFormData] = useState({
-    name: "",
-    gradeId: "",
-    unitId: "",
-  });
   const [selectedGradeFilter, setSelectedGradeFilter] = useState<string>("");
   const [selectedUnitFilter, setSelectedUnitFilter] = useState<string>("");
 
@@ -152,37 +162,16 @@ export default function AdminLessonsPage() {
   );
 
   useEffect(() => {
-    fetchData();
-  }, []);
-
-  const fetchData = async () => {
-    try {
-      const [lessonsRes, unitsRes, gradesRes] = await Promise.all([
-        fetch("/api/lessons"),
-        fetch("/api/units"),
-        fetch("/api/grades"),
-      ]);
-
-      if (lessonsRes.ok) {
-        const lessonsData = await lessonsRes.json();
-        setLessons(lessonsData);
-      }
-
-      if (unitsRes.ok) {
-        const unitsData = await unitsRes.json();
+    Promise.all([
+      fetch("/api/units").then((res) => res.json()),
+      fetch("/api/grades").then((res) => res.json()),
+    ])
+      .then(([unitsData, gradesData]) => {
         setUnits(unitsData);
-      }
-
-      if (gradesRes.ok) {
-        const gradesData = await gradesRes.json();
         setGrades(gradesData);
-      }
-    } catch (error) {
-      showToast.error("حدث خطأ أثناء جلب البيانات");
-    } finally {
-      setLoading(false);
-    }
-  };
+      })
+      .catch(() => showToast.error("حدث خطأ أثناء جلب المراحل والوحدات"));
+  }, []);
 
   const handleDragEnd = async (event: DragEndEvent) => {
     const { active, over } = event;
@@ -226,10 +215,10 @@ export default function AdminLessonsPage() {
         error: "فشل تحديث الترتيب",
       });
 
-      fetchData();
+      fetchLessons();
     } catch (error) {
       showToast.error("فشل تحديث الترتيب");
-      fetchData(); // Revert on error
+      fetchLessons(); // Revert on error
     }
   };
 
@@ -266,29 +255,10 @@ export default function AdminLessonsPage() {
       if (!response.ok) throw new Error();
 
       showToast.success(editingLesson ? "تم تحديث الدرس" : "تم إضافة الدرس");
-      setShowModal(false);
-      setEditingLesson(null);
-      setFormData({ name: "", gradeId: "", unitId: "" });
-      fetchData();
+      closeForm();
+      fetchLessons();
     } catch (error) {
       showToast.error("حدث خطأ");
-    }
-  };
-
-  const handleDelete = async (id: string) => {
-    try {
-      await showToast.promise(
-        fetch(`/api/lessons/${id}`, { method: "DELETE" }),
-        {
-          loading: "جاري الحذف...",
-          success: "تم حذف الدرس",
-          error: "فشل حذف الدرس",
-        },
-      );
-      fetchData();
-      setDeleteConfirm({ show: false, id: null });
-    } catch (error) {
-      console.error("Delete error:", error);
     }
   };
 
@@ -346,11 +316,7 @@ export default function AdminLessonsPage() {
         description="إدارة الدروس لكل الوحدات"
         action={
           <button
-            onClick={() => {
-              setEditingLesson(null);
-              setFormData({ name: "", gradeId: "", unitId: "" });
-              setShowModal(true);
-            }}
+            onClick={openCreateForm}
             className="rounded-lg bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
           >
             إضافة درس
@@ -507,11 +473,7 @@ export default function AdminLessonsPage() {
       {showModal && (
         <div
           className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
-          onClick={() => {
-            setShowModal(false);
-            setEditingLesson(null);
-            setFormData({ name: "", gradeId: "", unitId: "" });
-          }}
+          onClick={closeForm}
         >
           <div
             className="w-full max-w-md rounded-2xl bg-white shadow-2xl"
@@ -523,11 +485,7 @@ export default function AdminLessonsPage() {
                   {editingLesson ? "تعديل الدرس" : "إضافة درس جديد"}
                 </h2>
                 <button
-                  onClick={() => {
-                    setShowModal(false);
-                    setEditingLesson(null);
-                    setFormData({ name: "", gradeId: "", unitId: "" });
-                  }}
+                  onClick={closeForm}
                   className="text-gray-400 hover:text-gray-600"
                 >
                   <svg
@@ -615,11 +573,7 @@ export default function AdminLessonsPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => {
-                    setShowModal(false);
-                    setEditingLesson(null);
-                    setFormData({ name: "", gradeId: "", unitId: "" });
-                  }}
+                  onClick={closeForm}
                   className="px-4 py-3 bg-white border-2 border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
                 >
                   إلغاء
