@@ -60,7 +60,7 @@ export const authOptions = {
     },
   },
   pages: {
-    signIn: "/login",
+    signIn: "/gatekeeper",
   },
   session: {
     strategy: "jwt" as const,

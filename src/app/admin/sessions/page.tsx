@@ -572,14 +572,33 @@ export default function AdminSessionsPage() {
               </thead>
               <tbody className="divide-y divide-gray-200">
                 {isLoading ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-6 py-12 text-center text-gray-500"
-                    >
-                      جاري التحميل...
-                    </td>
-                  </tr>
+                  Array.from({ length: 5 }).map((_, i) => (
+                    <tr key={i} className="animate-pulse">
+                      <td className="px-6 py-4">
+                        <div className="h-5 bg-gray-200 rounded-lg w-1/2 mb-2"></div>
+                        <div className="h-4 bg-gray-200 rounded-lg w-3/4"></div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-5 bg-gray-200 rounded-lg w-16"></div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-5 bg-gray-200 rounded-lg w-24"></div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-6 bg-gray-200 rounded-full w-16"></div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="h-5 bg-gray-200 rounded-lg w-20"></div>
+                      </td>
+                      <td className="px-6 py-4">
+                        <div className="flex gap-2">
+                          <div className="h-8 bg-gray-200 rounded-lg w-8"></div>
+                          <div className="h-8 bg-gray-200 rounded-lg w-8"></div>
+                          <div className="h-8 bg-gray-200 rounded-lg w-8"></div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))
                 ) : filteredSessions.length === 0 ? (
                   <tr>
                     <td
