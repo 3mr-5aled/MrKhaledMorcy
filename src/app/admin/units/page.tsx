@@ -22,6 +22,7 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { useEffect, useState } from "react";
 import type { Grade, Unit } from "@/types/entities";
+import { Pencil, Trash2, Plus, GripVertical, AlertTriangle, X } from "lucide-react";
 
 function SortableUnitItem({
   unit,
@@ -51,74 +52,38 @@ function SortableUnitItem({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex items-center justify-between rounded-lg border border-gray-200 bg-white p-4 shadow-sm"
+      className="flex items-center justify-between rounded-2xl border border-gray-100 bg-white p-4 shadow-sm hover:shadow-md transition-all duration-300"
     >
-      <div className="flex flex-1 items-center gap-4">
+      <div className="flex flex-1 items-center gap-3">
         <button
           {...attributes}
           {...listeners}
-          className="cursor-grab touch-none text-gray-400 hover:text-gray-600 active:cursor-grabbing"
+          className="cursor-grab touch-none text-gray-400 hover:text-gray-600 active:cursor-grabbing p-1"
           title="اسحب لإعادة الترتيب"
         >
-          <svg
-            className="h-5 w-5"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M4 8h16M4 16h16"
-            />
-          </svg>
+          <GripVertical className="h-5 w-5" />
         </button>
         <div className="flex-1">
-          <h3 className="font-medium text-gray-900">{unit.name}</h3>
-          <p className="text-sm text-gray-500">
+          <h3 className="font-bold text-gray-900">{unit.name}</h3>
+          <p className="text-sm text-gray-500 mt-0.5">
             {unit.grade?.name} • {unit._count?.lessons || 0} درس
           </p>
         </div>
       </div>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-3">
         <button
           onClick={() => onEdit(unit)}
-          className="rounded bg-blue-500 p-2 text-white hover:bg-blue-600"
+          className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors p-1"
           title="تعديل"
         >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-            />
-          </svg>
+          <Pencil className="h-5 w-5" />
         </button>
         <button
           onClick={() => onDelete(unit.id)}
-          className="rounded bg-red-500 p-2 text-white hover:bg-red-600"
+          className="text-[#EF476F] hover:text-red-650 transition-colors p-1"
           title="حذف"
         >
-          <svg
-            className="w-4 h-4"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-            />
-          </svg>
+          <Trash2 className="h-5 w-5" />
         </button>
       </div>
     </div>
@@ -291,22 +256,23 @@ export default function AdminUnitsPage() {
         action={
           <button
             onClick={openCreateForm}
-            className="rounded-lg bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
+            className="px-6 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
           >
-            إضافة وحدة
+            <Plus className="w-5 h-5" />
+            <span>إضافة وحدة جديدة</span>
           </button>
         }
       />
 
       {/* Filter */}
-      <div className="rounded-lg bg-white p-4 shadow">
-        <label className="block text-sm font-medium text-gray-700">
-          تصفية حسب المرحلة
+      <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
+        <label className="block text-sm font-bold text-gray-700 mb-1.5">
+          تصفية حسب المرحلة الدراسية
         </label>
         <select
           value={selectedGradeFilter}
           onChange={(e) => setSelectedGradeFilter(e.target.value)}
-          className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+          className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all text-sm font-semibold text-gray-700"
         >
           <option value="">جميع المراحل</option>
           {grades.map((grade) => (
@@ -319,7 +285,7 @@ export default function AdminUnitsPage() {
 
       {/* Units List */}
       {selectedGradeFilter ? (
-        <div className="rounded-lg bg-white p-4 shadow">
+        <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
@@ -335,21 +301,21 @@ export default function AdminUnitsPage() {
                     key={unit.id}
                     unit={unit}
                     onEdit={handleEdit}
-                    onDelete={handleDelete}
+                    onDelete={(id) => setDeleteConfirm({ show: true, id })}
                   />
                 ))}
               </div>
             </SortableContext>
           </DndContext>
           {getFilteredUnits().length === 0 && (
-            <p className="text-center text-gray-500">لا توجد وحدات</p>
+            <p className="text-center text-gray-500 py-8 font-medium">لا توجد وحدات مطابقة</p>
           )}
         </div>
       ) : (
         <div className="space-y-6">
           {groupedUnits.map(({ grade, units: gradeUnits }) => (
-            <div key={grade.id} className="rounded-lg bg-white p-4 shadow">
-              <h2 className="mb-4 text-lg font-semibold text-gray-900">
+            <div key={grade.id} className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
+              <h2 className="mb-4 text-lg font-bold text-gray-900">
                 {grade.name} ({gradeUnits.length} وحدة)
               </h2>
               {gradeUnits.length > 0 ? (
@@ -368,14 +334,14 @@ export default function AdminUnitsPage() {
                           key={unit.id}
                           unit={unit}
                           onEdit={handleEdit}
-                          onDelete={handleDelete}
+                          onDelete={(id) => setDeleteConfirm({ show: true, id })}
                         />
                       ))}
                     </div>
                   </SortableContext>
                 </DndContext>
               ) : (
-                <p className="text-center text-gray-500">لا توجد وحدات</p>
+                <p className="text-center text-gray-500 py-8 font-medium">لا توجد وحدات مضافة بعد</p>
               )}
             </div>
           ))}
@@ -385,42 +351,28 @@ export default function AdminUnitsPage() {
       {/* Modal */}
       {showModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={closeForm}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white shadow-2xl"
+            className="w-full max-w-md rounded-3xl bg-white shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="border-b border-gray-200 px-6 py-4">
-              <div className="flex items-center justify-between">
-                <h2 className="text-xl font-bold text-gray-900">
-                  {editingUnit ? "تعديل الوحدة" : "إضافة وحدة جديدة"}
-                </h2>
-                <button
-                  onClick={closeForm}
-                  className="text-gray-400 hover:text-gray-600"
-                >
-                  <svg
-                    className="w-6 h-6"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
+            <div className="px-6 py-4 border-b border-gray-100 flex items-center justify-between">
+              <h2 className="text-xl font-bold text-gray-900">
+                {editingUnit ? "تعديل الوحدة" : "إضافة وحدة جديدة"}
+              </h2>
+              <button
+                onClick={closeForm}
+                className="w-10 h-10 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors"
+              >
+                <X className="w-6 h-6" />
+              </button>
             </div>
             <form onSubmit={handleSubmit} className="p-6 space-y-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  اسم الوحدة
+                <label className="block text-sm font-bold text-gray-700 mb-1.5">
+                  اسم الوحدة *
                 </label>
                 <input
                   type="text"
@@ -428,20 +380,20 @@ export default function AdminUnitsPage() {
                   onChange={(e) =>
                     setFormData({ ...formData, name: e.target.value })
                   }
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+                  className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
                   required
                 />
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700">
-                  المرحلة الدراسية
+                <label className="block text-sm font-bold text-gray-700 mb-1.5">
+                  المرحلة الدراسية *
                 </label>
                 <select
                   value={formData.gradeId}
                   onChange={(e) =>
                     setFormData({ ...formData, gradeId: e.target.value })
                   }
-                  className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+                  className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all text-sm font-semibold text-gray-700"
                   required
                 >
                   <option value="">اختر المرحلة</option>
@@ -452,19 +404,19 @@ export default function AdminUnitsPage() {
                   ))}
                 </select>
               </div>
-              <div className="bg-gray-50 px-6 py-4 border-t border-gray-200 flex gap-3 -mx-6 -mb-6 rounded-b-2xl">
+              <div className="flex gap-3 pt-4 border-t border-gray-100 mt-6">
+                <button
+                  type="button"
+                  onClick={closeForm}
+                  className="flex-1 rounded-xl border-2 border-gray-200 px-4 py-3 font-bold text-gray-700 hover:bg-gray-50 transition-all"
+                >
+                  إلغاء
+                </button>
                 <button
                   type="submit"
                   className="flex-1 rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] px-4 py-3 font-bold text-white hover:shadow-lg transition-all"
                 >
                   {editingUnit ? "تحديث" : "إضافة"}
-                </button>
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  className="px-4 py-3 bg-white border-2 border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
-                >
-                  إلغاء
                 </button>
               </div>
             </form>
@@ -474,52 +426,38 @@ export default function AdminUnitsPage() {
 
       {deleteConfirm.show && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
           onClick={() => setDeleteConfirm({ show: false, id: null })}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white shadow-2xl"
+            className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="p-6">
-              <div className="flex items-center justify-center w-12 h-12 mx-auto mb-4 bg-red-100 rounded-full">
-                <svg
-                  className="w-6 h-6 text-red-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
-              </div>
-              <h3 className="text-xl font-bold text-center mb-2 text-gray-900">
-                تأكيد الحذف
-              </h3>
-              <p className="text-gray-600 text-center mb-6">
-                هل أنت متأكد من حذف هذه الوحدة؟ سيتم حذف جميع الدروس المرتبطة
-                بها.
-              </p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() =>
-                    deleteConfirm.id && handleDelete(deleteConfirm.id)
-                  }
-                  className="flex-1 bg-red-500 text-white px-4 py-3 rounded-xl font-bold hover:bg-red-600 transition-all"
-                >
-                  حذف
-                </button>
-                <button
-                  onClick={() => setDeleteConfirm({ show: false, id: null })}
-                  className="flex-1 bg-white border-2 border-gray-300 text-gray-700 px-4 py-3 rounded-xl font-bold hover:bg-gray-50 transition-all"
-                >
-                  إلغاء
-                </button>
-              </div>
+            <div className="w-16 h-16 rounded-full bg-[#EF476F]/10 flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8 text-[#EF476F]" />
+            </div>
+            <h3 className="text-xl font-bold text-center mb-2 text-gray-900">
+              تأكيد الحذف
+            </h3>
+            <p className="text-gray-600 text-center mb-6">
+              هل أنت متأكد من حذف هذه الوحدة؟ سيتم حذف جميع الدروس المرتبطة
+              بها.
+            </p>
+            <div className="flex gap-4">
+              <button
+                onClick={() => setDeleteConfirm({ show: false, id: null })}
+                className="flex-1 px-6 py-3 border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
+              >
+                إلغاء
+              </button>
+              <button
+                onClick={() =>
+                  deleteConfirm.id && handleDelete(deleteConfirm.id)
+                }
+                className="flex-1 px-6 py-3 bg-[#EF476F] text-white rounded-xl font-bold hover:bg-red-650 transition-all"
+              >
+                حذف
+              </button>
             </div>
           </div>
         </div>

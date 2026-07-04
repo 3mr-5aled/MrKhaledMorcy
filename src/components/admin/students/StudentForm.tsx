@@ -1,5 +1,6 @@
 import React from "react";
 import { Grade } from "@/hooks/useStudents";
+import { X } from "lucide-react";
 
 interface StudentFormProps {
   formData: {
@@ -41,25 +42,39 @@ export default function StudentForm({
   handleFileSelect,
 }: StudentFormProps) {
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-      <div className="w-full max-w-md rounded-lg bg-white p-4 max-h-[80vh] overflow-y-auto shadow-2xl">
-        <h2 className="mb-3 text-lg font-bold text-gray-900">
-          {editingStudent ? "تعديل طالب" : "إضافة طالب"}
-        </h2>
-        <form onSubmit={onSubmit} className="space-y-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+      <div className="w-full max-w-md rounded-3xl bg-white p-6 max-h-[85vh] overflow-y-auto shadow-2xl">
+        <div className="flex justify-between items-center mb-5 pb-3 border-b border-gray-100">
+          <h2 className="text-xl font-bold text-gray-900">
+            {editingStudent ? "تعديل بيانات الطالب" : "إضافة طالب جديد"}
+          </h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="w-10 h-10 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors"
+          >
+            <X className="w-6 h-6" />
+          </button>
+        </div>
+
+        <form onSubmit={onSubmit} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700">
+            <label className="block text-sm font-bold text-gray-700 mb-2">
               صورة الطالب
             </label>
-            <div className="mt-1 flex items-center gap-3">
-              {imagePreview && (
+            <div className="mt-1 flex items-center gap-4">
+              {imagePreview ? (
                 <img
                   src={imagePreview}
                   alt="Preview"
-                  className="h-16 w-16 rounded-full object-cover"
+                  className="h-16 w-16 rounded-full object-cover border border-gray-200 shadow-sm"
                 />
+              ) : (
+                <div className="h-16 w-16 rounded-full bg-gray-100 border border-dashed border-gray-300 flex items-center justify-center text-gray-400 text-xs font-semibold">
+                  لا توجد صورة
+                </div>
               )}
-              <label className="cursor-pointer rounded bg-gray-200 px-4 py-2 hover:bg-gray-300">
+              <label className="cursor-pointer rounded-xl bg-gray-100 border border-gray-200 px-4 py-2 text-sm font-bold text-gray-700 hover:bg-gray-200 transition-colors">
                 <input
                   type="file"
                   accept="image/*"
@@ -70,9 +85,10 @@ export default function StudentForm({
               </label>
             </div>
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-gray-700">
-              اسم الطالب
+            <label className="block text-sm font-bold text-gray-700 mb-2">
+              اسم الطالب *
             </label>
             <input
               type="text"
@@ -80,20 +96,21 @@ export default function StudentForm({
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, name: e.target.value }))
               }
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+              className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
               required
             />
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-gray-700">
-              الصف الدراسي
+            <label className="block text-sm font-bold text-gray-700 mb-2">
+              الصف الدراسي *
             </label>
             <select
               value={formData.gradeId}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, gradeId: e.target.value }))
               }
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
+              className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
               required
             >
               <option value="">اختر الصف</option>
@@ -108,50 +125,54 @@ export default function StudentForm({
               ))}
             </select>
           </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700">
-              درجة الطالب
-            </label>
-            <input
-              type="number"
-              value={formData.studentGrade || ""}
-              onChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  studentGrade: e.target.value ? parseInt(e.target.value, 10) : 0,
-                }))
-              }
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
-              required
-              min="0"
-              placeholder="أدخل درجة الطالب"
-            />
+
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <label className="block text-sm font-bold text-gray-700 mb-2">
+                درجة الطالب *
+              </label>
+              <input
+                type="number"
+                value={formData.studentGrade || ""}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    studentGrade: e.target.value ? parseInt(e.target.value, 10) : 0,
+                  }))
+                }
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
+                required
+                min="0"
+                placeholder="0"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-bold text-gray-700 mb-2">
+                درجة الاختبار *
+              </label>
+              <input
+                type="number"
+                value={formData.testGrade || ""}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    testGrade: e.target.value ? parseInt(e.target.value, 10) : 0,
+                  }))
+                }
+                className="w-full px-4 py-2.5 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
+                required
+                min="1"
+                placeholder="10"
+              />
+            </div>
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-gray-700">
-              درجة الاختبار
-            </label>
-            <input
-              type="number"
-              value={formData.testGrade || ""}
-              onChange={(e) =>
-                setFormData((prev) => ({
-                  ...prev,
-                  testGrade: e.target.value ? parseInt(e.target.value, 10) : 0,
-                }))
-              }
-              className="mt-1 block w-full rounded-md border border-gray-300 px-3 py-2"
-              required
-              min="1"
-              placeholder="أدخل درجة الاختبار"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-bold text-gray-700 mb-2">
               الترتيب
             </label>
-            <div className="space-y-2">
-              <label className="flex items-center gap-2">
+            <div className="grid grid-cols-2 gap-2 bg-gray-50 p-3 rounded-2xl border border-gray-100">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
                   name="position"
@@ -163,11 +184,11 @@ export default function StudentForm({
                       position: e.target.value as any,
                     }))
                   }
-                  className="h-4 w-4"
+                  className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
                 />
-                <span className="text-sm">🥇 الأول</span>
+                <span className="text-sm font-semibold">🥇 الأول</span>
               </label>
-              <label className="flex items-center gap-2">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
                   name="position"
@@ -179,11 +200,11 @@ export default function StudentForm({
                       position: e.target.value as any,
                     }))
                   }
-                  className="h-4 w-4"
+                  className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
                 />
-                <span className="text-sm">🥈 الثاني</span>
+                <span className="text-sm font-semibold">🥈 الثاني</span>
               </label>
-              <label className="flex items-center gap-2">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
                   name="position"
@@ -195,11 +216,11 @@ export default function StudentForm({
                       position: e.target.value as any,
                     }))
                   }
-                  className="h-4 w-4"
+                  className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
                 />
-                <span className="text-sm">🥉 الثالث</span>
+                <span className="text-sm font-semibold">🥉 الثالث</span>
               </label>
-              <label className="flex items-center gap-2">
+              <label className="flex items-center gap-2 cursor-pointer">
                 <input
                   type="radio"
                   name="position"
@@ -211,39 +232,42 @@ export default function StudentForm({
                       position: e.target.value as any,
                     }))
                   }
-                  className="h-4 w-4"
+                  className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
                 />
-                <span className="text-sm">بدون ترتيب</span>
+                <span className="text-sm font-semibold text-gray-500">بدون ترتيب</span>
               </label>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+
+          <div className="flex items-center gap-2 bg-gray-50 p-3 rounded-2xl border border-gray-100">
             <input
               type="checkbox"
+              id="isVisible"
               checked={formData.isVisible}
               onChange={(e) =>
                 setFormData((prev) => ({ ...prev, isVisible: e.target.checked }))
               }
-              className="h-4 w-4 rounded border-gray-300"
+              className="h-5 w-5 rounded border-gray-300 text-[#1B9AAA] focus:ring-[#1B9AAA] cursor-pointer"
             />
-            <label className="text-sm font-medium text-gray-700">
+            <label htmlFor="isVisible" className="text-sm font-bold text-gray-700 cursor-pointer select-none">
               إظهار في لوحة الشرف
             </label>
           </div>
-          <div className="flex justify-end gap-2 pt-2">
+
+          <div className="flex gap-3 pt-4 border-t border-gray-100">
             <button
               type="button"
               onClick={onClose}
-              className="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
+              className="flex-1 rounded-xl border-2 border-gray-200 px-4 py-3 font-bold text-gray-700 hover:bg-gray-50 transition-all"
             >
               إلغاء
             </button>
             <button
               type="submit"
-              className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
+              className="flex-1 rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] px-4 py-3 font-bold text-white hover:shadow-lg transition-all"
               disabled={uploadingImage}
             >
-              {editingStudent ? "تحديث" : "إضافة"}
+              {editingStudent ? "تحديث" : "إضافة الطالب"}
             </button>
           </div>
         </form>

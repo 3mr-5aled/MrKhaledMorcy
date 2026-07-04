@@ -4,7 +4,7 @@ import ImageEditor from "@/components/admin/ImageEditor";
 import PageHeader from "@/components/admin/PageHeader";
 import StudentForm from "@/components/admin/students/StudentForm";
 import { useStudents, Student, Grade, emptyForm } from "@/hooks/useStudents";
-import { Pencil, Trash2, Plus } from "lucide-react";
+import { Pencil, Trash2, Plus, AlertTriangle } from "lucide-react";
 
 function StudentItem({
   student,
@@ -43,55 +43,55 @@ function StudentItem({
 
   return (
     <div
-      className={`flex items-center gap-4 rounded-lg border bg-white p-4 shadow-sm ${
-        isSelected ? "border-blue-500 ring-2 ring-blue-200" : "border-gray-200"
+      className={`flex items-center gap-4 rounded-2xl border bg-white p-4 shadow-sm hover:shadow-md transition-all duration-300 ${
+        isSelected ? "border-blue-500 ring-2 ring-blue-100" : "border-gray-100"
       }`}
     >
       <input
         type="checkbox"
         checked={isSelected}
         onChange={() => onSelect(student.id)}
-        className="h-5 w-5 rounded border-gray-300"
+        className="h-5 w-5 rounded border-gray-300 text-blue-600 focus:ring-blue-500 cursor-pointer"
       />
       {student.image ? (
         <img
           src={student.image}
           alt={student.name}
-          className="h-16 w-16 rounded-full object-cover"
+          className="h-16 w-16 rounded-full object-cover border border-gray-150"
         />
       ) : (
-        <div className="h-16 w-16 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-2xl">
+        <div className="h-16 w-16 rounded-full bg-gradient-to-br from-blue-400 to-purple-500 flex items-center justify-center text-white font-bold text-2xl border border-gray-150">
           {student.name.charAt(0)}
         </div>
       )}
       <div className="flex-1">
         <div className="flex items-center gap-2">
           {getPositionBadge(student.position)}
-          <h3 className="font-medium text-gray-900">{student.name}</h3>
+          <h3 className="font-bold text-gray-900">{student.name}</h3>
           {!student.isVisible && (
-            <span className="rounded bg-red-100 px-2 py-1 text-xs text-red-800">
+            <span className="rounded-full bg-red-50 px-2 py-0.5 text-[10px] font-bold text-red-600 border border-red-100">
               مخفي
             </span>
           )}
         </div>
-        <p className="text-sm text-gray-500">
+        <p className="text-sm text-gray-500 mt-1">
           {student.grade.name} • {student.studentGrade}/{student.testGrade}
         </p>
       </div>
-      <div className="flex gap-2">
+      <div className="flex items-center gap-3">
         <button
           onClick={() => onEdit(student)}
-          className="rounded bg-blue-500 p-2 text-white hover:bg-blue-600 transition-colors"
+          className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors p-1"
           title="تعديل"
         >
-          <Pencil className="h-4 w-4" />
+          <Pencil className="h-5 w-5" />
         </button>
         <button
           onClick={() => onDelete(student.id)}
-          className="rounded bg-red-500 p-2 text-white hover:bg-red-600 transition-colors"
+          className="text-[#EF476F] hover:text-red-600 transition-colors p-1"
           title="حذف"
         >
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-5 w-5" />
         </button>
       </div>
     </div>
@@ -164,7 +164,7 @@ export default function AdminStudentsPage() {
                 onClick={() =>
                   setDeleteConfirm({ show: true, ids: selectedStudents })
                 }
-                className="rounded-lg bg-red-500 px-4 py-2 text-white hover:bg-red-600 font-medium transition-all"
+                className="px-6 py-3 bg-[#EF476F] hover:bg-red-600 text-white rounded-xl font-bold hover:shadow-lg transition-all"
               >
                 حذف المحدد ({selectedStudents.length})
               </button>
@@ -176,7 +176,7 @@ export default function AdminStudentsPage() {
                 setImagePreview("");
                 setShowModal(true);
               }}
-              className="rounded-lg bg-blue-500 px-4 py-2 text-white hover:bg-blue-600 font-medium transition-all flex items-center gap-1"
+              className="px-6 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
             >
               <Plus className="w-5 h-5" />
               <span>إضافة طالب</span>
@@ -186,36 +186,36 @@ export default function AdminStudentsPage() {
       />
 
       {/* Stats */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
-        <div className="rounded-lg bg-white p-4 shadow">
-          <h3 className="text-sm font-medium text-gray-500">إجمالي الطلاب</h3>
-          <p className="text-2xl font-bold text-gray-900">{students.length}</p>
+      <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
+        <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
+          <h3 className="text-sm font-bold text-gray-500">إجمالي الطلاب</h3>
+          <p className="text-3xl font-extrabold text-gray-900 mt-1">{students.length}</p>
         </div>
-        <div className="rounded-lg bg-white p-4 shadow">
-          <h3 className="text-sm font-medium text-gray-500">الظاهرين</h3>
-          <p className="text-2xl font-bold text-green-600">
+        <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
+          <h3 className="text-sm font-bold text-gray-500">الظاهرين</h3>
+          <p className="text-3xl font-extrabold text-green-600 mt-1">
             {students.filter((s) => s.isVisible).length}
           </p>
         </div>
-        <div className="rounded-lg bg-white p-4 shadow">
-          <h3 className="text-sm font-medium text-gray-500">المخفيين</h3>
-          <p className="text-2xl font-bold text-red-600">
+        <div className="rounded-2xl bg-white p-5 shadow-sm border border-gray-100">
+          <h3 className="text-sm font-bold text-gray-500">المخفيين</h3>
+          <p className="text-3xl font-extrabold text-red-600 mt-1">
             {students.filter((s) => !s.isVisible).length}
           </p>
         </div>
       </div>
 
       {/* Bulk Actions */}
-      <div className="rounded-lg bg-white p-4 shadow">
+      <div className="rounded-2xl bg-white p-4 shadow-sm border border-gray-100">
         <div className="flex items-center justify-between">
           <label className="flex items-center gap-2 cursor-pointer select-none">
             <input
               type="checkbox"
               checked={selectedStudents.length === students.length && students.length > 0}
               onChange={handleSelectAll}
-              className="h-5 w-5 rounded border-gray-300 text-blue-500 focus:ring-blue-500"
+              className="h-5 w-5 rounded border-gray-300 text-blue-500 focus:ring-blue-500 cursor-pointer"
             />
-            <span className="text-sm font-medium text-gray-700">
+            <span className="text-sm font-bold text-gray-700">
               تحديد الكل ({students.length})
             </span>
           </label>
@@ -223,15 +223,15 @@ export default function AdminStudentsPage() {
       </div>
 
       {/* Students List */}
-      <div className="rounded-lg bg-white p-4 shadow">
-        <h2 className="mb-4 text-lg font-semibold text-gray-900">
+      <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
+        <h2 className="mb-4 text-xl font-bold text-gray-900">
           الطلاب ({students.length})
         </h2>
         {students.length === 0 ? (
-          <p className="py-8 text-center text-gray-500">لا يوجد طلاب بعد</p>
+          <p className="py-8 text-center text-gray-500 font-medium">لا يوجد طلاب بعد</p>
         ) : (
           <>
-            <div className="space-y-2">
+            <div className="space-y-3">
               {currentStudents.map((student) => (
                 <StudentItem
                   key={student.id}
@@ -250,25 +250,21 @@ export default function AdminStudentsPage() {
                 <button
                   onClick={() => handlePageChange(currentPage - 1)}
                   disabled={currentPage === 1}
-                  className={`px-4 py-2 rounded-lg font-medium transition-all ${
-                    currentPage === 1
-                      ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                      : "bg-white border border-gray-300 text-gray-700 hover:bg-blue-500 hover:text-white hover:border-blue-500"
-                  }`}
+                  className="px-4 py-2 border border-gray-200 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 transition-colors text-sm font-semibold"
                 >
                   السابق
                 </button>
 
-                <div className="flex gap-2">
+                <div className="flex gap-1.5">
                   {Array.from({ length: totalPages }, (_, i) => i + 1).map(
                     (page) => (
                       <button
                         key={page}
                         onClick={() => handlePageChange(page)}
-                        className={`w-10 h-10 rounded-lg font-medium transition-all ${
+                        className={`w-9 h-9 rounded-lg font-bold text-sm transition-all ${
                           currentPage === page
-                            ? "bg-blue-500 text-white shadow-md"
-                            : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-100"
+                            ? "bg-blue-500 text-white shadow-sm"
+                            : "bg-white border border-gray-300 text-gray-700 hover:bg-gray-50"
                         }`}
                       >
                         {page}
@@ -280,11 +276,7 @@ export default function AdminStudentsPage() {
                 <button
                   onClick={() => handlePageChange(currentPage + 1)}
                   disabled={currentPage === totalPages}
-                  className={`px-4 py-2 rounded-lg font-medium transition-all ${
-                    currentPage === totalPages
-                      ? "bg-gray-200 text-gray-400 cursor-not-allowed"
-                      : "bg-white border border-gray-300 text-gray-700 hover:bg-blue-500 hover:text-white hover:border-blue-500"
-                  }`}
+                  className="px-4 py-2 border border-gray-200 rounded-lg disabled:opacity-50 disabled:cursor-not-allowed hover:bg-gray-50 transition-colors text-sm font-semibold"
                 >
                   التالي
                 </button>
@@ -315,25 +307,34 @@ export default function AdminStudentsPage() {
 
       {/* Delete Confirmation Modal */}
       {deleteConfirm.show && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-2xl">
-            <h2 className="mb-4 text-xl font-bold text-gray-900">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4"
+          onClick={() => setDeleteConfirm({ show: false, ids: [] })}
+        >
+          <div
+            className="w-full max-w-md rounded-3xl bg-white p-8 shadow-2xl"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="w-16 h-16 rounded-full bg-[#EF476F]/10 flex items-center justify-center mx-auto mb-4">
+              <AlertTriangle className="w-8 h-8 text-[#EF476F]" />
+            </div>
+            <h2 className="mb-2 text-xl font-bold text-gray-900 text-center">
               تأكيد الحذف
             </h2>
-            <p className="mb-6 text-gray-600">
+            <p className="mb-6 text-gray-600 text-center">
               هل أنت متأكد من حذف {deleteConfirm.ids.length} طالب؟ لا يمكن
               التراجع عن هذا الإجراء.
             </p>
-            <div className="flex justify-end gap-2">
+            <div className="flex gap-4">
               <button
                 onClick={() => setDeleteConfirm({ show: false, ids: [] })}
-                className="rounded bg-gray-55/20 px-4 py-2 text-gray-700 hover:bg-gray-50 border border-gray-250 transition-all font-semibold"
+                className="flex-1 px-6 py-3 border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
               >
                 إلغاء
               </button>
               <button
                 onClick={() => handleDelete(deleteConfirm.ids)}
-                className="rounded bg-red-500 px-4 py-2 text-white hover:bg-red-600 transition-all font-semibold"
+                className="flex-1 px-6 py-3 bg-[#EF476F] text-white rounded-xl font-bold hover:bg-red-600 transition-all"
               >
                 حذف
               </button>
