@@ -1,5 +1,6 @@
 "use client"
 
+import { X } from "lucide-react"
 import { signOut } from "next-auth/react"
 import Image from "next/image"
 import Link from "next/link"
@@ -140,6 +141,25 @@ const navItems = [
     ),
   },
   {
+    label: "متابعة الطلاب",
+    href: "/admin/participants",
+    icon: (
+      <svg
+        className="w-6 h-6"
+        fill="none"
+        stroke="currentColor"
+        viewBox="0 0 24 24"
+      >
+        <path
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          strokeWidth={2}
+          d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"
+        />
+      </svg>
+    ),
+  },
+  {
     label: "الحصص المباشرة",
     href: "/admin/sessions",
     icon: (
@@ -179,7 +199,12 @@ const navItems = [
   },
 ]
 
-export default function Sidebar() {
+interface SidebarProps {
+  onClose?: () => void
+  onNavigate?: () => void
+}
+
+export default function Sidebar({ onClose, onNavigate }: SidebarProps) {
   const pathname = usePathname()
 
   const handleSignOut = async () => {
@@ -187,34 +212,53 @@ export default function Sidebar() {
   }
 
   return (
-    <aside className="h-screen w-64 bg-white border-l border-gray-200 flex flex-col shadow-sm sticky top-0">
+    <aside className="h-full lg:h-screen w-full lg:w-64 bg-white border-l border-gray-200 flex flex-col shadow-sm lg:sticky lg:top-0">
       {/* Logo */}
-      <div className="p-4 border-b border-gray-200">
-        <Link href="/admin" className="flex items-center gap-3">
+      <div className="p-4 border-b border-gray-200 flex items-center justify-between gap-2">
+        <Link
+          href="/admin"
+          onClick={() => onNavigate?.()}
+          className="flex items-center gap-3 min-w-0"
+        >
           <Image
             src="/images/logo.png"
             alt="مستر خالد مرسي"
-            width={80}
-            height={80}
-            className="object-contain"
+            width={56}
+            height={56}
+            className="object-contain flex-shrink-0"
           />
-          <div>
-            <h2 className="font-bold text-gray-900">مستر خالد مرسي</h2>
+          <div className="min-w-0">
+            <h2 className="font-bold text-gray-900 truncate">مستر خالد مرسي</h2>
             <p className="text-xs text-gray-500">لوحة التحكم</p>
           </div>
         </Link>
+        {onClose && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-2 rounded-xl text-gray-500 hover:text-gray-800 hover:bg-gray-100 transition-colors flex-shrink-0"
+            title="إغلاق القائمة"
+            aria-label="إغلاق القائمة"
+          >
+            <X className="w-5 h-5" />
+          </button>
+        )}
       </div>
 
       {/* Navigation */}
       <nav className="flex-1 p-4 overflow-y-auto">
         <ul className="space-y-2">
           {navItems.map((item) => {
-            const isActive = pathname === item.href
+            const isActive =
+              item.href === "/admin"
+                ? pathname === "/admin"
+                : pathname.startsWith(item.href)
             return (
               <li key={item.href}>
                 <Link
                   href={item.href}
                   prefetch={true}
+                  onClick={() => onNavigate?.()}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
                     isActive
                       ? "bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white shadow-lg"

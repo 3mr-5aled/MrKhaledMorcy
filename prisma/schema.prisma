@@ -46,9 +46,10 @@ model Grade {
   units     Unit[]
   answers   Answer[]
   quizzes   Quiz[]
-  students  Student[]
-  liveSessions LiveSession[]
-  sessionCodes SessionCode[]
+  students         Student[]
+  quizParticipants QuizParticipant[]
+  liveSessions     LiveSession[]
+  sessionCodes     SessionCode[]
 
   @@map("grades")
 }
@@ -138,29 +139,169 @@ enum PublishStatus {
   PUBLISHED
 }
 
-// Quiz model for storing quizzes (Google Forms embeds)
+// Quiz model for storing quizzes (Native interactive quizzes & legacy Google Forms)
 model Quiz {
-  id              String        @id @default(cuid())
-  title           String        // "اختبار الدرس الأول" or "اختبار على الوحدة 1"
-  description     String?       @db.Text
-  googleFormUrl   String        // Google Forms embed URL
-  lessonId        String?
-  lesson          Lesson?       @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  unitId          String?       // Direct unit reference for unit-level quizzes
-  unit            Unit?         @relation(fields: [unitId], references: [id], onDelete: Cascade)
-  gradeId         String?       // Direct grade reference for grade-level quizzes
-  grade           Grade?        @relation(fields: [gradeId], references: [id], onDelete: Cascade)
-  categoryType    CategoryType  // LESSON, UNIT_EXERCISE, EXAM, OTHER
-  customTitle     String?       // For OTHER category type
-  order           Int           @default(0)
-  duration        Int?          // Estimated duration in minutes (for display)
-  publishAt       DateTime?     // Scheduled publish date/time (stored as UTC)
-  status          PublishStatus @default(DRAFT) // DRAFT, SCHEDULED, PUBLISHED
-  isVisible       Boolean       @default(true) // Manual visibility toggle
-  createdAt       DateTime      @default(now())
-  updatedAt       DateTime      @updatedAt
+  id               String           @id @default(cuid())
+  title            String           // "اختبار الدرس الأول" or "اختبار على الوحدة 1"
+  description      String?          @db.Text
+  mode             QuizMode         @default(NATIVE)
+  googleFormUrl    String?          // Legacy Google Forms embed URL (required when mode = GOOGLE_FORM)
+  lessonId         String?
+  lesson           Lesson?          @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  unitId           String?          // Direct unit reference for unit-level quizzes
+  unit             Unit?            @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  gradeId          String?          // Direct grade reference for grade-level quizzes
+  grade            Grade?           @relation(fields: [gradeId], references: [id], onDelete: Cascade)
+  categoryType     CategoryType     // LESSON, UNIT_EXERCISE, EXAM, OTHER
+  customTitle      String?          // For OTHER category type
+  order            Int              @default(0)
+  duration         Int?             // Optional countdown timer duration in minutes
+  resultVisibility ResultVisibility @default(IMMEDIATE_WITH_ANSWERS)
+  maxAttempts      Int              @default(1) // 0 = unlimited
+  shuffleQuestions Boolean          @default(false)
+  shuffleOptions   Boolean          @default(false)
+  totalPoints      Float            @default(0)
+  publishAt        DateTime?        // Scheduled publish date/time (stored as UTC)
+  status           PublishStatus    @default(DRAFT) // DRAFT, SCHEDULED, PUBLISHED
+  isVisible        Boolean          @default(true) // Manual visibility toggle
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  sections         QuizSection[]
+  questions        QuizQuestion[]
+  attempts         QuizAttempt[]
 
   @@map("quizzes")
+}
+
+enum QuizMode {
+  NATIVE
+  GOOGLE_FORM
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTIPLE_CHOICE
+  SHORT_ANSWER
+  ESSAY
+}
+
+enum ResultVisibility {
+  IMMEDIATE_WITH_ANSWERS
+  IMMEDIATE_SCORE_ONLY
+  AFTER_MANUAL_RELEASE
+}
+
+enum GradingStatus {
+  AUTO_GRADED
+  PENDING_REVIEW
+  GRADED
+}
+
+model QuizSection {
+  id           String         @id @default(cuid())
+  quizId       String
+  quiz         Quiz           @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  title        String?
+  description  String?        @db.Text
+  passageText  String?        @db.Text
+  passageImage String?
+  needsImage   Boolean        @default(false)
+  imageHint    String?
+  order        Int            @default(0)
+  questions    QuizQuestion[]
+  createdAt    DateTime       @default(now())
+  updatedAt    DateTime       @updatedAt
+
+  @@index([quizId])
+  @@map("quiz_sections")
+}
+
+model QuizQuestion {
+  id             String          @id @default(cuid())
+  sectionId      String
+  section        QuizSection     @relation(fields: [sectionId], references: [id], onDelete: Cascade)
+  quizId         String
+  quiz           Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  type           QuestionType
+  prompt         String          @db.Text
+  imageUrl       String?
+  needsImage     Boolean         @default(false)
+  imageHint      String?
+  points         Float           @default(1)
+  options        Json?           // Array of { id, text, imageUrl? }
+  correctAnswers String[]        @default([])
+  explanation    String?         @db.Text
+  isRequired     Boolean         @default(true)
+  order          Int             @default(0)
+  answers        AttemptAnswer[]
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+
+  @@index([sectionId])
+  @@index([quizId])
+  @@map("quiz_questions")
+}
+
+model QuizParticipant {
+  id          String        @id @default(cuid())
+  phone       String        @unique // Normalized Egyptian phone: 01xxxxxxxxx
+  name        String
+  parentPhone String?
+  gradeId     String?
+  grade       Grade?        @relation(fields: [gradeId], references: [id], onDelete: SetNull)
+  attempts    QuizAttempt[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+
+  @@index([gradeId])
+  @@map("quiz_participants")
+}
+
+model QuizAttempt {
+  id               String          @id @default(cuid())
+  quizId           String
+  quiz             Quiz            @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  participantId    String
+  participant      QuizParticipant @relation(fields: [participantId], references: [id], onDelete: Cascade)
+  attemptNumber    Int             @default(1)
+  startedAt        DateTime        @default(now())
+  submittedAt      DateTime        @default(now())
+  timeSpentSeconds Int?
+  autoScore        Float           @default(0)
+  manualScore      Float           @default(0)
+  totalScore       Float           @default(0)
+  maxScore         Float           @default(0)
+  percentage       Float           @default(0)
+  gradingStatus    GradingStatus   @default(AUTO_GRADED)
+  teacherFeedback  String?         @db.Text
+  answers          AttemptAnswer[]
+
+  @@index([quizId])
+  @@index([participantId])
+  @@index([gradingStatus])
+  @@index([submittedAt(sort: Desc)])
+  @@map("quiz_attempts")
+}
+
+model AttemptAnswer {
+  id               String        @id @default(cuid())
+  attemptId        String
+  attempt          QuizAttempt   @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+  questionId       String?
+  question         QuizQuestion? @relation(fields: [questionId], references: [id], onDelete: SetNull)
+  questionSnapshot Json?         // Preserves prompt/type/options if question is later deleted
+  selectedOptions  String[]      @default([])
+  textAnswer       String?       @db.Text
+  isCorrect        Boolean?
+  pointsAwarded    Float         @default(0)
+  maxPoints        Float         @default(0)
+  isManuallyGraded Boolean       @default(false)
+  feedback         String?       @db.Text
+
+  @@index([attemptId])
+  @@index([questionId])
+  @@map("attempt_answers")
 }
 
 // Activity tracking for dashboard

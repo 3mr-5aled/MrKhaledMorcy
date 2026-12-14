@@ -1,0 +1,46 @@
+# AGENTS.md
+
+## Overview
+
+Mr. Khaled Morcy Educational Platform — Arabic RTL (`lang="ar" dir="rtl"`, Cairo font) web platform for Egyptian preparatory and secondary school English students.
+
+Stack: Next.js 16 (App Router, `output: "standalone"`), React 19, TypeScript, Tailwind CSS v4 (`@theme inline` in `src/app/globals.css`), Prisma 5 + PostgreSQL (Supabase), NextAuth v4 (JWT credentials), deployed on Vercel (`mr-khaled-morcy.vercel.app`, GitHub `main`; legacy `netlify.toml` also present).
+
+## Commands & Verification
+
+No automated test suite is configured. Verify every code change with:
+
+- `npm run lint`
+- `npx tsc --noEmit`
+- `npm run build` (required when modifying `next.config.ts`, routes, `serverExternalPackages`, or `prisma/schema.prisma`)
+
+Check `package.json` for scripts. Note that `prisma:migrate`, `prisma:studio`, and `prisma:backfill` load `.env.local` via `dotenv-cli`, and Prisma uses both `DATABASE_URL` and `DIRECT_URL`.
+
+## Architecture & Non-Obvious Conventions
+
+- **Route protection (`src/proxy.ts`)**: Next.js 16 proxy (in place of `middleware.ts`) guards `/admin/:path*` and mutating (`POST`/`PUT`/`DELETE`) `/api/:path*` routes, exempting `/api/auth`, `/api/cron`, `/api/sessions/redeem`, and `/api/register`.
+- **Auth & roles (`src/lib/auth.ts`)**: Admin login lives at `/gatekeeper` (`pages.signIn`). Roles are `ADMIN` and `SUPER_ADMIN`. `/api/register` returns `403` unless `ALLOW_REGISTRATION="true"`.
+- **Layout chrome (`src/components/ConditionalLayout.tsx`)**: Public `Header`, `Footer`, and `FloatingWhatsApp` are hidden on `/admin/*`, `/gatekeeper/*`, `/quizzes/[id]`, and `/maintenance`.
+- **API handlers (`src/app/api/`)**: Use `db` from `src/lib/db.ts`, response/auth helpers from `src/lib/apiResponse.ts` (`apiSuccess`, `apiError`, `apiValidationError`, `getAuthSession`, `unauthorizedResponse`), `zod` validation with Arabic error messages, and `logActivity` from `src/lib/activity.ts` for admin mutations.
+- **Timezones (`src/lib/dateUtils.ts`)**: Store all timestamps in UTC in PostgreSQL; convert and format in Egypt time (`Africa/Cairo`) via `toUTC`, `toEgyptTime`, `formatEgyptDate`, `formatForDateTimeInput`, and `calculateStatus`.
+- **Scheduled cron jobs (`netlify.toml`, `src/app/api/cron/`)**: `publish-answers` and `publish-quizzes` run every 10 minutes; `cleanup-files` runs daily at 02:00 UTC. Every cron route validates `Authorization: Bearer ${CRON_SECRET}`.
+- **Live sessions (`src/lib/sessions.ts`, `src/app/api/sessions/redeem/route.ts`)**: Session links open 20 minutes before `sessionDateTime` (`Upcoming` → `Live` → `Finished`). Re-submitting an already-redeemed code succeeds while `Upcoming` or `Live` (recording attendance once) and returns `409` once `Finished`; `/sessions?code=<CODE>` auto-submits on load.
+- **Storage & uploads**: Production runs on Netlify's read-only filesystem. `/api/students/upload` routes to Supabase Storage (`uploads` public bucket via `src/lib/supabase.ts` and `SUPABASE_SERVICE_ROLE_KEY`) in production/serverless environments and `public/` in local dev. `/api/upload` and `src/lib/fileUtils.ts` (versioned backups in `.versions/`, retaining the last 5 versions) currently write to `public/` — account for Netlify's read-only filesystem when modifying upload or file-manager routes.
+- **Prisma enum compatibility (`prisma/schema.prisma`)**: Keep `AnswerType.DRIVE` in the PostgreSQL enum for legacy compatibility; use `EXTERNAL_LINK` for all new external-link answers.
+
+## UI & Admin Panel Patterns
+
+- **Language & direction**: Write all student-facing and admin UI copy, toasts (`src/lib/toast.ts`), and validation messages in Arabic (`dir="rtl"`), reserving English for subject content and slugs.
+- **Admin page decomposition**: Keep `src/app/admin/*/page.tsx` thin; place state and API orchestration in `src/hooks/use<Domain>.ts` (or `src/hooks/useCrudPage.ts` for simple CRUD pages like grades, units, and lessons) and forms/modals in `src/components/admin/<domain>/`.
+- **Icons & styling**: Use `lucide-react` for icons and the brand tokens in `src/app/globals.css`: teal `#1B9AAA`, green `#06D6A0`, rose `#EF476F`, amber `#FFC43D`, and brand gradients (`from-[#1B9AAA] to-[#06D6A0]`, `from-[#EF476F] to-red-600`).
+- **Content sources**: Static landing sections (`src/components/sections/`) read JSON from `src/data/`; dynamic entities (grades, units, lessons, answers, quizzes, students, live sessions, files) come from Prisma.
+
+## Reference Docs
+
+- **Product requirements, personas, and feature scope**: `PRD.md`
+- **Brand visual identity, palette, and social guidelines**: `DESIGN_GUIDE.md`
+- **Local PostgreSQL setup, migrations, and initial seeding**: `SETUP.md`
+- **Supabase Storage bucket creation, RLS policies, and upload env vars**: `SUPABASE_STORAGE_SETUP.md`
+- **Netlify production upload 500 debugging and env checklist**: `TROUBLESHOOTING.md`
+- **Live Sessions check-in and QR behavior spec**: `docs/superpowers/specs/2026-06-18-live-sessions-design.md`
+- **Admin Files theme tokens and modal styling spec**: `docs/superpowers/specs/2026-07-04-admin-files-design-alignment.md`

@@ -13,6 +13,7 @@ export type EntityType =
   | "lesson"
   | "answer"
   | "quiz"
+  | "quiz_attempt"
   | "session"
   | "student"
   | "file";
@@ -80,6 +81,7 @@ export function getActivityMessage(
     lesson: "الدرس",
     answer: "الإجابة",
     quiz: "الاختبار",
+    quiz_attempt: "محاولة اختبار",
     session: "الحصة المباشرة",
     student: "الطالب",
     file: "الملف",

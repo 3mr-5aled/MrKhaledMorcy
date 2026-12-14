@@ -1,5 +1,6 @@
 "use client";
 
+import NativeQuizPlayer from "@/components/quizzes/NativeQuizPlayer";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -106,6 +107,10 @@ export default function QuizPage() {
         </div>
       </div>
     );
+  }
+
+  if (quiz.mode === "NATIVE") {
+    return <NativeQuizPlayer quiz={quiz} />;
   }
 
   return (

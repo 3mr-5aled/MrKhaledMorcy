@@ -9,7 +9,9 @@ export function ConditionalLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const isAdminPage =
     pathname?.startsWith("/admin") || pathname?.startsWith("/gatekeeper");
-  const isQuizPage = pathname?.match(/^\/quizzes\/[^\/]+$/);
+  const isQuizPage =
+    Boolean(pathname?.match(/^\/quizzes\/[^\/]+$/)) &&
+    pathname !== "/quizzes/results";
   const isMaintenancePage = pathname === "/maintenance";
 
   return (
