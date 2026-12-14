@@ -44,6 +44,15 @@ const sectionSchema = z.object({
   questions: z.array(questionSchema).default([]),
 });
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const createQuizSchema = z
   .object({
     title: z.string().min(1, "العنوان مطلوب"),
@@ -82,12 +91,7 @@ const createQuizSchema = z
     (data) => {
       if (data.mode === "GOOGLE_FORM") {
         if (!data.googleFormUrl) return false;
-        try {
-          new URL(data.googleFormUrl);
-          return true;
-        } catch {
-          return false;
-        }
+        return isHttpUrl(data.googleFormUrl);
       }
       return true;
     },

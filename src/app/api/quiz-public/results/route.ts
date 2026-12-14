@@ -36,7 +36,11 @@ export async function GET(request: Request) {
             },
             answers: {
               include: {
-                question: true,
+                question: {
+                  include: {
+                    section: { select: { order: true } },
+                  },
+                },
               },
             },
           },
@@ -71,10 +75,20 @@ export async function GET(request: Request) {
         }
 
       const includeAnswers = visibility === "IMMEDIATE_WITH_ANSWERS";
+      const getOrderKey = (ans: (typeof attempt.answers)[number]) => {
+        const snap = ans.questionSnapshot as {
+          sectionOrder?: number;
+          questionOrder?: number;
+        } | null;
+        return {
+          sec: ans.question?.section?.order ?? snap?.sectionOrder ?? 9999,
+          q: ans.question?.order ?? snap?.questionOrder ?? 9999,
+        };
+      };
       const orderedAnswers = [...attempt.answers].sort((a, b) => {
-        const orderA = a.question?.order ?? 9999;
-        const orderB = b.question?.order ?? 9999;
-        return orderA - orderB;
+        const ka = getOrderKey(a);
+        const kb = getOrderKey(b);
+        return ka.sec - kb.sec || ka.q - kb.q;
       });
 
       const reviewAnswers = includeAnswers

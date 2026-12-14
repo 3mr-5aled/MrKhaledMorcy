@@ -5,7 +5,7 @@ import { buildResultWhatsAppUrl } from "@/lib/phoneUtils";
 import showToast from "@/lib/toast";
 import { Loader2, MessageCircle, X } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface ParticipantDetailModalProps {
   participantId: string;
@@ -40,6 +40,8 @@ export default function ParticipantDetailModal({
 }: ParticipantDetailModalProps) {
   const [data, setData] = useState<ParticipantDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const load = async () => {
@@ -49,13 +51,13 @@ export default function ParticipantDetailModal({
         setData(await res.json());
       } catch (err) {
         showToast.error(err instanceof Error ? err.message : "حدث خطأ");
-        onClose();
+        onCloseRef.current();
       } finally {
         setIsLoading(false);
       }
     };
     load();
-  }, [participantId, onClose]);
+  }, [participantId]);
 
   const origin = typeof window !== "undefined" ? window.location.origin : "";
 

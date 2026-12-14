@@ -113,7 +113,18 @@ export default function SectionEditor({
           {totalSections > 1 && (
             <button
               type="button"
-              onClick={onDelete}
+              onClick={() => {
+                if (
+                  hasAttempts &&
+                  section.questions.some((q) => q.id) &&
+                  !confirm(
+                    "هذا القسم يحتوي على أسئلة عليها إجابات طلاب بالفعل. هل أنت متأكد من حذفه؟",
+                  )
+                ) {
+                  return;
+                }
+                onDelete();
+              }}
               className="p-2 text-[#EF476F] hover:bg-red-50 rounded-xl"
               title="حذف القسم"
             >

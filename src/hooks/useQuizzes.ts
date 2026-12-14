@@ -243,7 +243,7 @@ export function useQuizzes() {
     setFormData({
       title: quiz.title,
       description: quiz.description || "",
-      googleFormUrl: quiz.googleFormUrl,
+      googleFormUrl: quiz.googleFormUrl || "",
       lessonId: quiz.lessonId || "",
       unitId: quiz.unitId || "",
       gradeId: quiz.gradeId || "",

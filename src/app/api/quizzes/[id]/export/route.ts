@@ -5,6 +5,7 @@ import {
 } from "@/lib/apiResponse";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { sanitizeSpreadsheetCell } from "@/lib/spreadsheet";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
 
@@ -28,7 +29,9 @@ export async function GET(
     const quiz = await db.quiz.findUnique({
       where: { id },
       include: {
-        questions: { orderBy: { order: "asc" } },
+        questions: {
+          orderBy: [{ section: { order: "asc" } }, { order: "asc" }],
+        },
         attempts: {
           orderBy: { submittedAt: "desc" },
           include: {
@@ -45,9 +48,9 @@ export async function GET(
 
     const attemptRows = quiz.attempts.map((a, index) => ({
       "#": index + 1,
-      "اسم الطالب": a.participant.name,
-      "رقم التليفون": a.participant.phone,
-      "رقم ولي الأمر": a.participant.parentPhone || "—",
+      "اسم الطالب": sanitizeSpreadsheetCell(a.participant.name),
+      "رقم التليفون": sanitizeSpreadsheetCell(a.participant.phone),
+      "رقم ولي الأمر": sanitizeSpreadsheetCell(a.participant.parentPhone || "—"),
       "رقم المحاولة": a.attemptNumber,
       "درجة التلقائي": a.autoScore,
       "درجة المقالي": a.manualScore,
@@ -75,7 +78,7 @@ export async function GET(
 
       return {
         "رقم السؤال": idx + 1,
-        "السؤال": q.prompt,
+        "السؤال": sanitizeSpreadsheetCell(q.prompt),
         "النوع": q.type,
         "الدرجة": q.points,
         "عدد الإجابات": totalResponses,

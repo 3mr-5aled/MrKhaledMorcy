@@ -55,6 +55,19 @@ function shuffleArray<T>(items: T[]): T[] {
   return arr;
 }
 
+function isQuestionAnswered(
+  q: QuizQuestionDTO,
+  answersMap: Record<string, StoredAnswer>,
+): boolean {
+  if (!q.id) return false;
+  const ans = answersMap[q.id];
+  if (!ans) return false;
+  if (q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE") {
+    return ans.selectedOptions.length > 0;
+  }
+  return ans.textAnswer.trim().length > 0;
+}
+
 export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
   const draftKey = `quiz_draft_${quiz.id}`;
 
@@ -96,6 +109,8 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
   const [showMobileFlagsModal, setShowMobileFlagsModal] = useState(false);
 
   const autoSubmittedRef = useRef(false);
+  const submittingRef = useRef(false);
+  const draftPhoneRef = useRef<string | null>(null);
 
   // Restore draft from localStorage if present
   useEffect(() => {
@@ -103,6 +118,14 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
       const raw = localStorage.getItem(draftKey);
       if (!raw) return;
       const draft: StoredDraft = JSON.parse(raw);
+      if (quiz.duration && draft.startedAt) {
+        const elapsedMs = Date.now() - new Date(draft.startedAt).getTime();
+        if (Number.isNaN(elapsedMs) || elapsedMs >= quiz.duration * 60 * 1000) {
+          localStorage.removeItem(draftKey);
+          return;
+        }
+      }
+      draftPhoneRef.current = draft.phone || null;
       if (draft.name) setName(draft.name);
       if (draft.phone) setPhone(draft.phone);
       if (draft.parentPhone) setParentPhone(draft.parentPhone);
@@ -116,7 +139,7 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
     } catch {
       // Ignore corrupt draft
     }
-  }, [draftKey]);
+  }, [draftKey, quiz.duration]);
 
   // Persist draft during exam
   useEffect(() => {
@@ -191,18 +214,27 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
   );
 
   const answeredCount = useMemo(() => {
-    return allQuestions.filter((q) => {
-      if (!q.id) return false;
-      const ans = answers[q.id];
-      if (!ans) return false;
-      if (q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE") {
-        return ans.selectedOptions.length > 0;
-      }
-      return ans.textAnswer.trim().length > 0;
-    }).length;
+    return allQuestions.filter((q) => isQuestionAnswered(q, answers)).length;
   }, [allQuestions, answers]);
 
+  const unansweredRequired = useMemo(() => {
+    const missing: Array<{ qId: string; qNum: number }> = [];
+    let qCounter = 0;
+    for (const sec of orderedSections) {
+      for (const q of sec.questions) {
+        qCounter += 1;
+        if (q.isRequired && q.id && !isQuestionAnswered(q, answers)) {
+          missing.push({ qId: q.id, qNum: qCounter });
+        }
+      }
+    }
+    return missing;
+  }, [orderedSections, answers]);
+
   const submitAttempt = useCallback(async () => {
+    if (submittingRef.current) return;
+    submittingRef.current = true;
+    autoSubmittedRef.current = true;
     setIsSubmitting(true);
     setSubmitError(null);
     setShowConfirmSubmit(false);
@@ -244,14 +276,22 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
       setPhase("result");
       window.scrollTo({ top: 0, behavior: "smooth" });
     } catch (err) {
+      const stillHasTime =
+        !quiz.duration ||
+        Date.now() - new Date(startedAt).getTime() < quiz.duration * 60 * 1000;
+      if (stillHasTime) {
+        autoSubmittedRef.current = false;
+      }
       setSubmitError(
         err instanceof Error ? err.message : "حدث خطأ في الاتصال بالشبكة",
       );
     } finally {
+      submittingRef.current = false;
       setIsSubmitting(false);
     }
   }, [
     quiz.id,
+    quiz.duration,
     name,
     phone,
     parentPhone,
@@ -323,10 +363,27 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
         return;
       }
 
-      // Initialize shuffle orders once if not restored from draft
+      const prevDraftPhone = normalizeEgyptianPhone(draftPhoneRef.current || "");
+      const isDifferentParticipant = Boolean(
+        prevDraftPhone && prevDraftPhone !== normalized,
+      );
+
+      if (isDifferentParticipant) {
+        try {
+          localStorage.removeItem(draftKey);
+        } catch {
+          // Ignore
+        }
+        setAnswers({});
+        setFlaggedQuestions([]);
+        setSectionQuestionOrder({});
+        setQuestionOptionOrder({});
+      }
+
+      // Initialize shuffle orders once if not restored from draft (or when participant changes)
       if (
         quiz.shuffleQuestions &&
-        Object.keys(sectionQuestionOrder).length === 0
+        (isDifferentParticipant || Object.keys(sectionQuestionOrder).length === 0)
       ) {
         const nextSecOrder: Record<string, string[]> = {};
         (quiz.sections || []).forEach((sec, sIdx) => {
@@ -341,7 +398,7 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
 
       if (
         quiz.shuffleOptions &&
-        Object.keys(questionOptionOrder).length === 0
+        (isDifferentParticipant || Object.keys(questionOptionOrder).length === 0)
       ) {
         const nextOptOrder: Record<string, string[]> = {};
         (quiz.sections || []).forEach((sec) => {
@@ -354,8 +411,10 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
         setQuestionOptionOrder(nextOptOrder);
       }
 
+      draftPhoneRef.current = normalized;
+      autoSubmittedRef.current = false;
       setPhone(normalized);
-      if (!Object.keys(answers).length) {
+      if (isDifferentParticipant || !Object.keys(answers).length) {
         setStartedAt(new Date().toISOString());
       }
       setPhase("taking");
@@ -378,11 +437,8 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
       });
       if (!res.ok) return;
       const data = await res.json();
-      if (data.participant) {
-        if (!name.trim()) setName(data.participant.name || "");
-        if (!parentPhone.trim() && data.participant.parentPhone) {
-          setParentPhone(data.participant.parentPhone);
-        }
+      if (data.participant && !name.trim()) {
+        setName(data.participant.name || "");
       }
     } catch {
       // Silent prefill helper
@@ -1206,13 +1262,35 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
               <p className="text-sm text-amber-800 bg-amber-50 p-3 rounded-xl border border-amber-200">
                 تنبيه: لم تجب عن{" "}
                 <strong>{allQuestions.length - answeredCount}</strong> سؤال بعد.
-                هل تريد التسليم على أي حال؟
+                {unansweredRequired.length === 0 && " هل تريد التسليم على أي حال؟"}
               </p>
             ) : (
               <p className="text-sm text-gray-600">
                 أجبت عن جميع الأسئلة ({allQuestions.length}). هل أنت جاهز لتسليم
                 الاختبار؟
               </p>
+            )}
+            {unansweredRequired.length > 0 && (
+              <div className="p-3 rounded-xl bg-[#EF476F]/10 border border-[#EF476F]/30 space-y-2">
+                <div className="text-xs font-bold text-[#EF476F] flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 flex-shrink-0" />
+                  <span>
+                    يجب الإجابة عن جميع الأسئلة المطلوبة قبل التسليم ({unansweredRequired.length}):
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {unansweredRequired.map((item) => (
+                    <button
+                      key={item.qId}
+                      type="button"
+                      onClick={() => scrollToQuestion(item.qId)}
+                      className="px-2.5 py-1 bg-white border border-[#EF476F]/40 rounded-lg text-xs font-bold text-[#EF476F] hover:bg-red-50"
+                    >
+                      سؤال {item.qNum}
+                    </button>
+                  ))}
+                </div>
+              </div>
             )}
             {flaggedItems.length > 0 && (
               <div className="p-3 rounded-xl bg-[#FFC43D]/15 border border-[#FFC43D]/40 space-y-2">
@@ -1246,9 +1324,13 @@ export default function NativeQuizPlayer({ quiz }: NativeQuizPlayerProps) {
               </button>
               <button
                 type="button"
-                disabled={isSubmitting}
+                disabled={
+                  isSubmitting ||
+                  (unansweredRequired.length > 0 &&
+                    (remainingSeconds === null || remainingSeconds > 0))
+                }
                 onClick={submitAttempt}
-                className="flex-1 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold"
+                className="flex-1 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 تأكيد التسليم
               </button>

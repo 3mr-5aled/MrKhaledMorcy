@@ -32,7 +32,8 @@ export async function POST(request: Request) {
 
     const formData = await request.formData();
     const file = formData.get("file") as File | null;
-    const quizId = (formData.get("quizId") as string | null) || "draft";
+    const rawQuizId = (formData.get("quizId") as string | null)?.trim() || "draft";
+    const quizId = /^[a-zA-Z0-9_-]{1,64}$/.test(rawQuizId) ? rawQuizId : "draft";
 
     if (!file) {
       return apiError("الملف مطلوب", 400);
@@ -55,9 +56,10 @@ export async function POST(request: Request) {
     }
 
     const timestamp = Date.now();
-    const sanitizedName = sanitizeFilename(
-      file.name.replace(`.${fileExt}`, ""),
-    );
+    const baseName = fileExt
+      ? file.name.slice(0, -(fileExt.length + 1))
+      : file.name;
+    const sanitizedName = sanitizeFilename(baseName) || "image";
     const fileName = `${timestamp}-${sanitizedName}.webp`;
 
     const optimizedBuffer = await sharp(buffer)

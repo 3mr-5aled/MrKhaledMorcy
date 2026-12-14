@@ -36,8 +36,12 @@ export function normalizeEgyptianPhone(input: string): string | null {
   const ascii = input.replace(/[٠-٩۰-۹]/g, (ch) => ARABIC_INDIC_MAP[ch] ?? ch);
   let digits = ascii.replace(/\D/g, "");
 
-  if (digits.startsWith("0020")) {
+  if (digits.startsWith("00200") && digits.length === 15) {
+    digits = digits.slice(4);
+  } else if (digits.startsWith("0020") && digits.length === 14) {
     digits = "0" + digits.slice(4);
+  } else if (digits.startsWith("200") && digits.length === 13) {
+    digits = digits.slice(2);
   } else if (digits.startsWith("20") && digits.length === 12) {
     digits = "0" + digits.slice(2);
   }

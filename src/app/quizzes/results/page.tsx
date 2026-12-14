@@ -47,9 +47,14 @@ function ResultsContent() {
     isCorrect?: boolean | null;
     pointsAwarded: number;
     maxPoints: number;
-  }) =>
-    ans.isCorrect === false ||
-    (ans.maxPoints > 0 && ans.pointsAwarded < ans.maxPoints);
+    isManuallyGraded?: boolean;
+  }) => {
+    if (ans.isCorrect === null && !ans.isManuallyGraded) return false;
+    return (
+      ans.isCorrect === false ||
+      (ans.maxPoints > 0 && ans.pointsAwarded < ans.maxPoints)
+    );
+  };
 
   const performLookup = useCallback(async (phoneToSearch: string) => {
     const trimmed = phoneToSearch.trim();

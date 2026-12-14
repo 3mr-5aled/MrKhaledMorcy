@@ -163,9 +163,12 @@ export function recalculateAttemptTotals(
     }
   }
 
-  const totalScore = roundToHalf(autoScore + manualScore);
+  const roundedAuto = roundToHalf(autoScore);
+  const roundedManual = roundToHalf(manualScore);
+  const roundedMax = roundToHalf(maxScore);
+  const totalScore = roundToHalf(roundedAuto + roundedManual);
   const percentage =
-    maxScore > 0 ? Math.round((totalScore / maxScore) * 1000) / 10 : 0;
+    roundedMax > 0 ? Math.round((totalScore / roundedMax) * 1000) / 10 : 0;
 
   let gradingStatus: GradingStatus = "AUTO_GRADED";
   if (hasPendingManual) {
@@ -175,10 +178,10 @@ export function recalculateAttemptTotals(
   }
 
   return {
-    autoScore: roundToHalf(autoScore),
-    manualScore: roundToHalf(manualScore),
+    autoScore: roundedAuto,
+    manualScore: roundedManual,
     totalScore,
-    maxScore: roundToHalf(maxScore),
+    maxScore: roundedMax,
     percentage,
     gradingStatus,
   };
@@ -207,83 +210,106 @@ export async function regradeQuizAttempts(quizId: string) {
 
   const questionMap = new Map(quiz.questions.map((q) => [q.id, q]));
 
-  await db.$transaction(async (tx) => {
-    for (const attempt of quiz.attempts) {
-      const updatedSummaries: Array<{
-        pointsAwarded: number;
-        maxPoints: number;
-        isManuallyGraded: boolean;
-        type: QuestionType;
-        hasAcceptedAnswers: boolean;
-      }> = [];
+  for (const attempt of quiz.attempts) {
+    const updates: Array<{
+      answerId: string;
+      isCorrect: boolean | null;
+      pointsAwarded: number;
+      maxPoints: number;
+    }> = [];
+    const updatedSummaries: Array<{
+      pointsAwarded: number;
+      maxPoints: number;
+      isManuallyGraded: boolean;
+      type: QuestionType;
+      hasAcceptedAnswers: boolean;
+    }> = [];
 
-      for (const ans of attempt.answers) {
-        const q = ans.questionId ? questionMap.get(ans.questionId) : undefined;
-        const snapshot = (ans.questionSnapshot as {
-          type?: QuestionType;
-          correctAnswers?: string[];
-        } | null) ?? {};
+    for (const ans of attempt.answers) {
+      const q = ans.questionId ? questionMap.get(ans.questionId) : undefined;
+      const snapshot = (ans.questionSnapshot as {
+        type?: QuestionType;
+        correctAnswers?: string[];
+      } | null) ?? {};
 
-        const qType: QuestionType = q?.type ?? snapshot.type ?? "SINGLE_CHOICE";
-        const acceptedCount = q
-          ? q.correctAnswers.length
-          : (snapshot.correctAnswers?.length ?? 0);
+      const qType: QuestionType = q?.type ?? snapshot.type ?? "SINGLE_CHOICE";
+      const acceptedCount = q
+        ? q.correctAnswers.length
+        : (snapshot.correctAnswers?.length ?? 0);
 
-        if (!ans.isManuallyGraded && q) {
-          const outcome = gradeQuestionAnswer(
-            {
-              id: q.id,
-              type: q.type as QuestionType,
-              points: q.points,
-              correctAnswers: q.correctAnswers,
-            },
-            {
-              selectedOptions: ans.selectedOptions,
-              textAnswer: ans.textAnswer,
-            },
-          );
-
-          await tx.attemptAnswer.update({
-            where: { id: ans.id },
-            data: {
-              isCorrect: outcome.isCorrect,
-              pointsAwarded: outcome.pointsAwarded,
-              maxPoints: outcome.maxPoints,
-            },
-          });
-
-          updatedSummaries.push({
-            pointsAwarded: outcome.pointsAwarded,
-            maxPoints: outcome.maxPoints,
-            isManuallyGraded: false,
+      if (!ans.isManuallyGraded && q) {
+        const outcome = gradeQuestionAnswer(
+          {
+            id: q.id,
             type: q.type as QuestionType,
-            hasAcceptedAnswers: q.correctAnswers.length > 0,
-          });
-        } else {
-          updatedSummaries.push({
-            pointsAwarded: ans.pointsAwarded,
-            maxPoints: ans.maxPoints,
-            isManuallyGraded: ans.isManuallyGraded,
-            type: qType,
-            hasAcceptedAnswers: acceptedCount > 0,
-          });
-        }
-      }
+            points: q.points,
+            correctAnswers: q.correctAnswers,
+          },
+          {
+            selectedOptions: ans.selectedOptions,
+            textAnswer: ans.textAnswer,
+          },
+        );
 
-      const totals = recalculateAttemptTotals(updatedSummaries);
-      await tx.quizAttempt.update({
-        where: { id: attempt.id },
-        data: {
-          autoScore: totals.autoScore,
-          manualScore: totals.manualScore,
-          totalScore: totals.totalScore,
-          maxScore: totals.maxScore,
-          percentage: totals.percentage,
-          gradingStatus: totals.gradingStatus,
-        },
-      });
+        updates.push({
+          answerId: ans.id,
+          isCorrect: outcome.isCorrect,
+          pointsAwarded: outcome.pointsAwarded,
+          maxPoints: outcome.maxPoints,
+        });
+
+        updatedSummaries.push({
+          pointsAwarded: outcome.pointsAwarded,
+          maxPoints: outcome.maxPoints,
+          isManuallyGraded: false,
+          type: q.type as QuestionType,
+          hasAcceptedAnswers: q.correctAnswers.length > 0,
+        });
+      } else {
+        updatedSummaries.push({
+          pointsAwarded: ans.pointsAwarded,
+          maxPoints: ans.maxPoints,
+          isManuallyGraded: ans.isManuallyGraded,
+          type: qType,
+          hasAcceptedAnswers: acceptedCount > 0,
+        });
+      }
     }
-  });
+
+    const totals = recalculateAttemptTotals(updatedSummaries);
+
+    await db.$transaction(
+      async (tx) => {
+        if (updates.length > 0) {
+          await Promise.all(
+            updates.map((u) =>
+              tx.attemptAnswer.update({
+                where: { id: u.answerId },
+                data: {
+                  isCorrect: u.isCorrect,
+                  pointsAwarded: u.pointsAwarded,
+                  maxPoints: u.maxPoints,
+                },
+              }),
+            ),
+          );
+        }
+
+        await tx.quizAttempt.update({
+          where: { id: attempt.id },
+          data: {
+            autoScore: totals.autoScore,
+            manualScore: totals.manualScore,
+            totalScore: totals.totalScore,
+            maxScore: totals.maxScore,
+            percentage: totals.percentage,
+            gradingStatus: totals.gradingStatus,
+          },
+        });
+      },
+      { timeout: 15000 },
+    );
+  }
 
   return { attemptsUpdated: quiz.attempts.length };
 }

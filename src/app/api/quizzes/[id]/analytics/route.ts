@@ -25,7 +25,7 @@ export async function GET(
         unit: { include: { grade: true } },
         lesson: { include: { unit: { include: { grade: true } } } },
         questions: {
-          orderBy: { order: "asc" },
+          orderBy: [{ section: { order: "asc" } }, { order: "asc" }],
         },
         attempts: {
           orderBy: { submittedAt: "desc" },
