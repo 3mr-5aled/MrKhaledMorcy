@@ -1,16 +1,24 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
+import QuickActionsDropdown from "@/components/admin/QuickActionsDropdown";
 import { getTimeRemaining } from "@/lib/dateUtils";
 import { useQuizzes } from "@/hooks/useQuizzes";
 import QuizForm from "@/components/admin/quizzes/QuizForm";
-import { 
-  Pencil, 
-  Trash2, 
-  Share2, 
-  ExternalLink, 
-  Plus, 
-  AlertTriangle 
+import Link from "next/link";
+import {
+  Pencil,
+  Trash2,
+  Share2,
+  ExternalLink,
+  Plus,
+  AlertTriangle,
+  BarChart3,
+  Copy,
+  EyeOff,
+  Globe,
+  Sparkles,
+  FileSpreadsheet,
 } from "lucide-react";
 
 export default function AdminQuizzesPage() {
@@ -37,6 +45,8 @@ export default function AdminQuizzesPage() {
     setFilterCategory,
     filterStatus,
     setFilterStatus,
+    filterMode,
+    setFilterMode,
     handleGradeChange,
     handleUnitChange,
     resetForm,
@@ -44,6 +54,8 @@ export default function AdminQuizzesPage() {
     handleEdit,
     handleDelete,
     handleShare,
+    handleCopyLink,
+    handleTogglePublish,
     totalPages,
     paginatedQuizzes,
   } = useQuizzes();
@@ -93,22 +105,57 @@ export default function AdminQuizzesPage() {
         title="إدارة الاختبارات"
         description="إضافة وتعديل الاختبارات التفاعلية"
         action={
-          <button
-            onClick={() => {
-              resetForm();
-              setShowForm(true);
-            }}
-            className="px-6 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
-          >
-            <Plus className="w-5 h-5" />
-            <span>إضافة اختبار جديد</span>
-          </button>
+          <>
+            <div className="flex sm:hidden items-center gap-2">
+              <Link
+                href="/admin/quizzes/new"
+                className="flex-1 px-4 py-2.5 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl text-sm font-bold flex items-center justify-center gap-2"
+              >
+                <Sparkles className="w-4 h-4" />
+                <span>اختبار تفاعلي</span>
+              </Link>
+              <QuickActionsDropdown
+                label="المزيد"
+                items={[
+                  {
+                    key: "google-form",
+                    label: "إضافة Google Form",
+                    icon: <Plus className="w-4 h-4" />,
+                    onClick: () => {
+                      resetForm();
+                      setShowForm(true);
+                    },
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="hidden sm:flex flex-wrap items-center gap-3">
+              <Link
+                href="/admin/quizzes/new"
+                className="px-5 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
+              >
+                <Sparkles className="w-5 h-5" />
+                <span>إنشاء اختبار تفاعلي</span>
+              </Link>
+              <button
+                onClick={() => {
+                  resetForm();
+                  setShowForm(true);
+                }}
+                className="px-4 py-3 bg-white border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:border-[#1B9AAA] hover:text-[#1B9AAA] transition-all flex items-center gap-2"
+              >
+                <Plus className="w-5 h-5" />
+                <span>إضافة Google Form</span>
+              </button>
+            </div>
+          </>
         }
       />
 
       {/* Filters */}
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
           <input
             type="text"
             placeholder="بحث..."
@@ -116,6 +163,16 @@ export default function AdminQuizzesPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             className="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
           />
+
+          <select
+            value={filterMode}
+            onChange={(e) => setFilterMode(e.target.value)}
+            className="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
+          >
+            <option value="">كل الأنواع</option>
+            <option value="NATIVE">اختبار تفاعلي</option>
+            <option value="GOOGLE_FORM">Google Form</option>
+          </select>
 
           <select
             value={filterCategory}
@@ -191,13 +248,37 @@ export default function AdminQuizzesPage() {
                 paginatedQuizzes.map((quiz: any) => (
                   <tr key={quiz.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4">
-                      <div className="font-semibold text-gray-900">
-                        {quiz.title}
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-gray-900">
+                          {quiz.title}
+                        </span>
+                        {quiz.mode === "GOOGLE_FORM" ? (
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-gray-100 text-gray-600">
+                            Google Form
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full text-xs font-semibold bg-[#1B9AAA]/10 text-[#1B9AAA]">
+                            تفاعلي ({quiz._count?.questions ?? 0} سؤال)
+                          </span>
+                        )}
+                        {(quiz.pendingReviewCount ?? 0) > 0 && (
+                          <Link
+                            href={`/admin/quizzes/${quiz.id}/analytics?tab=grading`}
+                            className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#FFC43D]/20 text-amber-800 hover:bg-[#FFC43D]/30"
+                          >
+                            {quiz.pendingReviewCount} بانتظار التصحيح
+                          </Link>
+                        )}
                       </div>
                       {quiz.description && (
                         <div className="text-sm text-gray-500 mt-1">
                           {quiz.description.substring(0, 60)}
                           {quiz.description.length > 60 && "..."}
+                        </div>
+                      )}
+                      {quiz.mode !== "GOOGLE_FORM" && (
+                        <div className="text-xs text-gray-500 mt-1">
+                          المحاولات: {quiz._count?.attempts ?? 0}
                         </div>
                       )}
                     </td>
@@ -208,7 +289,27 @@ export default function AdminQuizzesPage() {
                       {quiz.duration ? `${quiz.duration} دقيقة` : "-"}
                     </td>
                     <td className="px-6 py-4">
-                      {getStatusBadge(quiz.status, quiz.publishAt)}
+                      <div className="flex flex-wrap items-center gap-2">
+                        {getStatusBadge(quiz.status, quiz.publishAt)}
+                        {quiz.status !== "PUBLISHED" || !quiz.isVisible ? (
+                          <button
+                            onClick={() => handleTogglePublish(quiz)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#06D6A0]/15 text-emerald-800 hover:bg-[#06D6A0]/25 transition-colors"
+                            title="نشر الاختبار فوراً للطلاب"
+                          >
+                            <Globe className="w-3.5 h-3.5" />
+                            <span>نشر الآن</span>
+                          </button>
+                        ) : (
+                          <button
+                            onClick={() => handleTogglePublish(quiz)}
+                            className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold text-gray-500 hover:bg-gray-100 transition-colors"
+                            title="إيقاف النشر (تحويل لمسودة)"
+                          >
+                            <EyeOff className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                     <td className="px-6 py-4 text-sm text-gray-600">
                       {quiz.lesson
@@ -221,12 +322,38 @@ export default function AdminQuizzesPage() {
                     </td>
                     <td className="px-6 py-4">
                       <div className="flex items-center gap-3">
+                        {quiz.mode === "GOOGLE_FORM" ? (
+                          <button
+                            onClick={() => handleEdit(quiz)}
+                            className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
+                            title="تعديل"
+                          >
+                            <Pencil className="w-5 h-5" />
+                          </button>
+                        ) : (
+                          <>
+                            <Link
+                              href={`/admin/quizzes/${quiz.id}/edit`}
+                              className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
+                              title="تعديل الأسئلة والإعدادات"
+                            >
+                              <Pencil className="w-5 h-5" />
+                            </Link>
+                            <Link
+                              href={`/admin/quizzes/${quiz.id}/analytics`}
+                              className="text-emerald-600 hover:text-emerald-700 transition-colors"
+                              title="التحليلات والتصحيح"
+                            >
+                              <BarChart3 className="w-5 h-5" />
+                            </Link>
+                          </>
+                        )}
                         <button
-                          onClick={() => handleEdit(quiz)}
-                          className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
-                          title="تعديل"
+                          onClick={() => handleCopyLink(quiz.id)}
+                          className="text-gray-600 hover:text-[#1B9AAA] transition-colors"
+                          title="نسخ رابط الاختبار"
                         >
-                          <Pencil className="w-5 h-5" />
+                          <Copy className="w-5 h-5" />
                         </button>
                         <button
                           onClick={() => handleShare(quiz.id)}
@@ -244,15 +371,25 @@ export default function AdminQuizzesPage() {
                         >
                           <Trash2 className="w-5 h-5" />
                         </button>
-                        <a
-                          href={quiz.googleFormUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="text-[#FFC43D] hover:text-[#EF476F] transition-colors"
-                          title="فتح النموذج"
-                        >
-                          <ExternalLink className="w-5 h-5" />
-                        </a>
+                        {quiz.mode === "GOOGLE_FORM" && quiz.googleFormUrl ? (
+                          <a
+                            href={quiz.googleFormUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-[#FFC43D] hover:text-[#EF476F] transition-colors"
+                            title="فتح النموذج"
+                          >
+                            <ExternalLink className="w-5 h-5" />
+                          </a>
+                        ) : (
+                          <a
+                            href={`/api/quizzes/${quiz.id}/export`}
+                            className="text-gray-600 hover:text-[#1B9AAA] transition-colors"
+                            title="تصدير Excel"
+                          >
+                            <FileSpreadsheet className="w-5 h-5" />
+                          </a>
+                        )}
                       </div>
                     </td>
                   </tr>

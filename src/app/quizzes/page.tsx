@@ -26,12 +26,19 @@ function QuizzesContent() {
 
     if (gradeParam && grades.length > 0) {
       const loadData = async () => {
-        const fetchedUnits = await handleGradeSelect(gradeParam, false);
+        const fetchedUnits = await handleGradeSelect(
+          gradeParam,
+          false,
+          !unitParam,
+        );
         if (unitParam && fetchedUnits) {
           // Find the unit in the fetched units
           const unit = fetchedUnits.find((u: any) => u.slug === unitParam);
           if (unit) {
-            handleUnitSelect(unitParam, false, fetchedUnits);
+            await handleUnitSelect(unitParam, false, fetchedUnits);
+          } else {
+            const grade = grades.find((g) => g.slug === gradeParam);
+            if (grade) await fetchQuizzes({ gradeId: grade.id });
           }
         }
       };
@@ -51,9 +58,60 @@ function QuizzesContent() {
     }
   };
 
-  const handleGradeSelect = async (gradeSlug: string, updateUrl = true) => {
+  const fetchQuizzes = async ({
+    gradeId,
+    unitId,
+  }: {
+    gradeId?: string;
+    unitId?: string;
+  }) => {
+    setIsContentLoading(true);
+    try {
+      const query = unitId
+        ? `unitId=${unitId}`
+        : gradeId
+          ? `gradeId=${gradeId}`
+          : "";
+      if (!query) {
+        setQuizzes([]);
+        return;
+      }
+      const res = await fetch(`/api/quizzes?${query}`);
+      const data = await res.json();
+
+      const publishedQuizzes = Array.isArray(data)
+        ? data.filter(
+            (quiz: any) => quiz.status === "PUBLISHED" && quiz.isVisible === true,
+          )
+        : [];
+
+      setQuizzes(publishedQuizzes);
+    } catch (error) {
+      console.error("Error fetching quizzes:", error);
+      setQuizzes([]);
+    } finally {
+      setIsContentLoading(false);
+    }
+  };
+
+  const handleGradeSelect = async (
+    gradeSlug: string,
+    updateUrl = true,
+    shouldFetchQuizzes = true,
+  ) => {
+    if (!gradeSlug) {
+      setSelectedGrade("");
+      setSelectedUnit("");
+      setUnits([]);
+      setQuizzes([]);
+      if (updateUrl) {
+        router.push("/quizzes", { scroll: false });
+      }
+      return [];
+    }
+
     const grade = grades.find((g) => g.slug === gradeSlug);
-    if (!grade) return;
+    if (!grade) return [];
 
     setSelectedGrade(grade.id);
     setSelectedUnit("");
@@ -61,15 +119,20 @@ function QuizzesContent() {
 
     if (updateUrl) {
       const params = new URLSearchParams();
-      if (gradeSlug) params.set("grade", gradeSlug);
+      params.set("grade", gradeSlug);
       router.push(`/quizzes?${params.toString()}`, { scroll: false });
     }
 
     try {
-      const res = await fetch(`/api/units?gradeId=${grade.id}`);
-      const data = await res.json();
-      setUnits(data);
-      return data; // Return the units data
+      const unitsPromise = fetch(`/api/units?gradeId=${grade.id}`).then((r) =>
+        r.json(),
+      );
+      const [unitsData] = await Promise.all([
+        unitsPromise,
+        shouldFetchQuizzes ? fetchQuizzes({ gradeId: grade.id }) : Promise.resolve(),
+      ]);
+      setUnits(Array.isArray(unitsData) ? unitsData : []);
+      return Array.isArray(unitsData) ? unitsData : [];
     } catch (error) {
       console.error("Error fetching units:", error);
       return [];
@@ -81,6 +144,20 @@ function QuizzesContent() {
     updateUrl = true,
     unitsArray?: any[],
   ) => {
+    if (!unitSlug) {
+      setSelectedUnit("");
+      if (updateUrl && selectedGrade) {
+        const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
+        const params = new URLSearchParams();
+        if (selectedGradeObj) params.set("grade", selectedGradeObj.slug);
+        router.push(`/quizzes?${params.toString()}`, { scroll: false });
+      }
+      if (selectedGrade) {
+        await fetchQuizzes({ gradeId: selectedGrade });
+      }
+      return;
+    }
+
     // Use provided units array or fall back to state
     const availableUnits = unitsArray || units;
     const unit = availableUnits.find((u) => u.slug === unitSlug);
@@ -92,26 +169,11 @@ function QuizzesContent() {
       const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
       const params = new URLSearchParams();
       if (selectedGradeObj) params.set("grade", selectedGradeObj.slug);
-      if (unitSlug) params.set("unit", unitSlug);
+      params.set("unit", unitSlug);
       router.push(`/quizzes?${params.toString()}`, { scroll: false });
     }
 
-    setIsContentLoading(true);
-    try {
-      const res = await fetch(`/api/quizzes?unitId=${unit.id}`);
-      const data = await res.json();
-
-      // Client-side filtering to ensure only published and visible quizzes are shown
-      const publishedQuizzes = data.filter(
-        (quiz: any) => quiz.status === "PUBLISHED" && quiz.isVisible === true,
-      );
-
-      setQuizzes(publishedQuizzes);
-    } catch (error) {
-      console.error("Error fetching quizzes:", error);
-    } finally {
-      setIsContentLoading(false);
-    }
+    await fetchQuizzes({ unitId: unit.id });
   };
 
   const groupedQuizzes = quizzes
@@ -186,9 +248,15 @@ function QuizzesContent() {
           <h1 className="text-3xl sm:text-4xl font-bold text-gray-900 mb-4">
             الاختبارات التفاعلية
           </h1>
-          <p className="text-lg text-gray-600">
-            اختر المرحلة الدراسية ثم الوحدة للوصول إلى الاختبارات
+          <p className="text-lg text-gray-600 mb-6">
+            اختر المرحلة الدراسية (والوحدة اختيارياً) للوصول إلى الاختبارات
           </p>
+          <Link
+            href="/quizzes/results"
+            className="inline-flex items-center gap-2 px-6 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-2xl font-bold shadow-md hover:shadow-lg transition-all"
+          >
+            <span>استعلم عن نتائجك برقم التليفون</span>
+          </Link>
         </div>
 
         {/* Grade and Unit Selection */}
@@ -213,15 +281,19 @@ function QuizzesContent() {
 
           <div>
             <label className="block text-sm font-bold text-gray-700 mb-3">
-              اختر الوحدة
+              اختر الوحدة (اختياري)
             </label>
             <select
               value={units.find((u) => u.id === selectedUnit)?.slug || ""}
               onChange={(e) => handleUnitSelect(e.target.value)}
-              disabled={!selectedGrade}
+              disabled={!selectedGrade || units.length === 0}
               className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all disabled:bg-gray-100 disabled:cursor-not-allowed"
             >
-              <option value="">-- اختر الوحدة --</option>
+              <option value="">
+                {selectedGrade && units.length === 0
+                  ? "لا توجد وحدات لهذه المرحلة"
+                  : "-- كل الوحدات --"}
+              </option>
               {units.map((unit) => (
                 <option key={unit.id} value={unit.slug}>
                   {unit.name}
@@ -232,7 +304,7 @@ function QuizzesContent() {
         </div>
 
         {/* Quizzes Display */}
-        {selectedUnit && isContentLoading && (
+        {selectedGrade && isContentLoading && (
           <div className="space-y-6 animate-pulse">
             <div className="h-8 bg-gray-200 rounded-xl w-48 mb-4"></div>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -247,7 +319,7 @@ function QuizzesContent() {
           </div>
         )}
 
-        {selectedUnit && !isContentLoading && quizzes.length > 0 && (
+        {selectedGrade && !isContentLoading && quizzes.length > 0 && (
           <div className="space-y-8">
             {Object.keys(groupedQuizzes).map((category) => (
               <div key={category}>
@@ -263,9 +335,28 @@ function QuizzesContent() {
                         className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100"
                       >
                         <div className="flex items-start justify-between mb-3">
-                          <h3 className="text-lg font-bold text-gray-900 flex-1">
-                            {quiz.title}
-                          </h3>
+                          <div className="flex-1">
+                            <span
+                              className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-bold mb-2 ${
+                                quiz.mode === "GOOGLE_FORM"
+                                  ? "bg-gray-100 text-gray-600"
+                                  : "bg-[#1B9AAA]/10 text-[#1B9AAA]"
+                              }`}
+                            >
+                              {quiz.mode === "GOOGLE_FORM"
+                                ? "نموذج خارجي"
+                                : `اختبار تفاعلي${quiz._count?.questions ? ` • ${quiz._count.questions} سؤال` : ""}`}
+                            </span>
+                            <h3 className="text-lg font-bold text-gray-900">
+                              {quiz.title}
+                            </h3>
+                            {!selectedUnit &&
+                              (quiz.unit?.name || quiz.lesson?.unit?.name) && (
+                                <p className="text-xs text-gray-500 mt-1">
+                                  {quiz.unit?.name || quiz.lesson?.unit?.name}
+                                </p>
+                              )}
+                          </div>
                           {quiz.duration && (
                             <span className="flex items-center gap-1 text-sm text-gray-500 bg-gray-100 px-3 py-1 rounded-lg mr-2">
                               <svg
@@ -318,7 +409,7 @@ function QuizzesContent() {
           </div>
         )}
 
-        {selectedUnit && !isContentLoading && quizzes.length === 0 && (
+        {selectedGrade && !isContentLoading && quizzes.length === 0 && (
           <div className="bg-white rounded-2xl p-12 text-center shadow-sm border border-gray-100">
             <div className="w-20 h-20 rounded-2xl bg-gray-100 flex items-center justify-center mx-auto mb-4">
               <svg
@@ -339,7 +430,7 @@ function QuizzesContent() {
               لا توجد اختبارات متاحة
             </h3>
             <p className="text-gray-600">
-              لم يتم إضافة اختبارات لهذه الوحدة بعد. تحقق لاحقاً!
+              لم يتم إضافة اختبارات متاحة حالياً. تحقق لاحقاً!
             </p>
           </div>
         )}

@@ -55,7 +55,12 @@ export function useQuizzes() {
   const [searchQuery, setSearchQuery] = useState("");
   const [filterCategory, setFilterCategory] = useState<string>("");
   const [filterStatus, setFilterStatus] = useState<string>("");
+  const [filterMode, setFilterMode] = useState<string>("");
   const itemsPerPage = 10;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [searchQuery, filterCategory, filterStatus, filterMode]);
 
   useEffect(() => {
     fetchData();
@@ -162,6 +167,7 @@ export function useQuizzes() {
 
     const submitData = {
       ...formData,
+      mode: "GOOGLE_FORM" as const,
       lessonId: formData.lessonId || null,
       unitId: formData.unitId || null,
       gradeId: formData.gradeId || null,
@@ -299,18 +305,58 @@ export function useQuizzes() {
     );
   };
 
+  const handleCopyLink = (quizId: string) => {
+    const url = `${window.location.origin}/quizzes/${quizId}`;
+    copyToClipboard(url);
+  };
+
+  const handleTogglePublish = async (quiz: {
+    id: string;
+    status: string;
+    isVisible: boolean;
+  }) => {
+    const isPublished = quiz.status === "PUBLISHED" && quiz.isVisible;
+    try {
+      const res = await fetch(`/api/quizzes/${quiz.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          isPublished
+            ? { status: "DRAFT", publishAt: null }
+            : { status: "PUBLISHED", isVisible: true, publishAt: null },
+        ),
+      });
+      if (!res.ok) throw new Error();
+      showToast.success(
+        isPublished
+          ? "تم إيقاف نشر الاختبار وتحويله لمسودة"
+          : "تم نشر الاختبار بنجاح وهو متاح الآن للطلاب!",
+      );
+      fetchData();
+    } catch {
+      showToast.error("حدث خطأ أثناء تحديث حالة النشر");
+    }
+  };
+
   const getFilteredQuizzes = () => {
-    return quizzes.filter((quiz: any) => {
-      const matchesSearch =
-        quiz.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-        quiz.description?.toLowerCase().includes(searchQuery.toLowerCase());
+    return quizzes
+      .filter((quiz: any) => {
+        const matchesSearch =
+          quiz.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
+          quiz.description?.toLowerCase().includes(searchQuery.toLowerCase());
 
-      const matchesCategory =
-        !filterCategory || quiz.categoryType === filterCategory;
-      const matchesStatus = !filterStatus || quiz.status === filterStatus;
+        const matchesCategory =
+          !filterCategory || quiz.categoryType === filterCategory;
+        const matchesStatus = !filterStatus || quiz.status === filterStatus;
+        const matchesMode =
+          !filterMode || (quiz.mode || "GOOGLE_FORM") === filterMode;
 
-      return matchesSearch && matchesCategory && matchesStatus;
-    });
+        return matchesSearch && matchesCategory && matchesStatus && matchesMode;
+      })
+      .sort(
+        (a: any, b: any) =>
+          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+      );
   };
 
   const totalPages = Math.ceil(getFilteredQuizzes().length / itemsPerPage);
@@ -344,6 +390,8 @@ export function useQuizzes() {
     setFilterCategory,
     filterStatus,
     setFilterStatus,
+    filterMode,
+    setFilterMode,
     itemsPerPage,
     fetchData,
     handleGradeChange,
@@ -353,6 +401,8 @@ export function useQuizzes() {
     handleEdit,
     handleDelete,
     handleShare,
+    handleCopyLink,
+    handleTogglePublish,
     getFilteredQuizzes,
     totalPages,
     paginatedQuizzes,

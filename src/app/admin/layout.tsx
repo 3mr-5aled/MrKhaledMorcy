@@ -1,4 +1,4 @@
-import Sidebar from "@/components/admin/Sidebar";
+import AdminShell from "@/components/admin/AdminShell";
 import { authOptions } from "@/lib/auth";
 import { Metadata } from "next";
 import { getServerSession } from "next-auth/next";
@@ -20,10 +20,5 @@ export default async function AdminLayout({
     redirect("/gatekeeper");
   }
 
-  return (
-    <div className="min-h-screen bg-gray-50 flex flex-row-reverse">
-      <Sidebar />
-      <main className="flex-1 p-8">{children}</main>
-    </div>
-  );
+  return <AdminShell>{children}</AdminShell>;
 }
