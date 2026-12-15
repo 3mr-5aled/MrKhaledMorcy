@@ -67,9 +67,10 @@ export default function QuestionEditor({
       options = [];
       correctAnswers = [];
     } else if (newType === "SHORT_ANSWER") {
+      const prevOptions = question.options;
       options = [];
       correctAnswers = correctAnswers.filter(
-        (c) => !options.some((o) => o.id === c),
+        (c) => !prevOptions.some((o) => o.id === c),
       );
     }
 

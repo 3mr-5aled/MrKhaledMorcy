@@ -44,7 +44,8 @@ export default function QuizPage() {
     }
   };
 
-  const getGoogleFormEmbedUrl = (url: string) => {
+  const getGoogleFormEmbedUrl = (url?: string | null) => {
+    if (!url) return "";
     // Convert regular Google Forms URL to embed URL
     if (url.includes("/viewform")) {
       return url.replace("/viewform", "/viewform?embedded=true");

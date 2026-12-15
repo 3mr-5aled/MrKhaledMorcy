@@ -3,7 +3,7 @@
 import showToast from "@/lib/toast";
 import type { QuestionType, QuizOption } from "@/types/quiz";
 import { CheckCircle2, Loader2, Save, X, XCircle } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface GradingModalProps {
   attemptId: string;
@@ -61,6 +61,8 @@ export default function GradingModal({
   const [grades, setGrades] = useState<
     Record<string, { pointsAwarded: number; feedback: string }>
   >({});
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
 
   useEffect(() => {
     const load = async () => {
@@ -84,13 +86,13 @@ export default function GradingModal({
         setGrades(initGrades);
       } catch (err) {
         showToast.error(err instanceof Error ? err.message : "حدث خطأ");
-        onClose();
+        onCloseRef.current();
       } finally {
         setIsLoading(false);
       }
     };
     load();
-  }, [attemptId, onClose]);
+  }, [attemptId]);
 
   const handleSave = async () => {
     if (!attempt) return;

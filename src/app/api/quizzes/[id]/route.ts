@@ -72,6 +72,15 @@ const updateQuizSchema = z.object({
   sections: z.array(sectionSchema).optional(),
 });
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const parsed = new URL(value);
+    return parsed.protocol === "http:" || parsed.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function arraysEqual(a: string[], b: string[]): boolean {
   if (a.length !== b.length) return false;
   const sortedA = [...a].sort();
@@ -208,6 +217,18 @@ export async function PUT(
       return apiError("الاختبار غير موجود", 404);
     }
 
+    const effectiveMode = validatedData.mode ?? oldQuiz.mode;
+    const effectiveUrl =
+      validatedData.googleFormUrl !== undefined
+        ? validatedData.googleFormUrl
+        : oldQuiz.googleFormUrl;
+    if (
+      effectiveMode === "GOOGLE_FORM" &&
+      (!effectiveUrl || !isHttpUrl(effectiveUrl))
+    ) {
+      return apiError("يجب إدخال رابط Google Form صالح", 400);
+    }
+
     let unitId = validatedData.unitId;
     let gradeId = validatedData.gradeId;
 
@@ -276,161 +297,164 @@ export async function PUT(
 
     const { sections: sectionsPayload, ...scalarFields } = validatedData;
 
-    const quiz = await db.$transaction(async (tx) => {
-      await tx.quiz.update({
-        where: { id },
-        data: {
-          ...scalarFields,
-          ...(unitId !== undefined && { unitId }),
-          ...(gradeId !== undefined && { gradeId }),
-          ...(publishAtUTC !== undefined && { publishAt: publishAtUTC }),
-          ...(newStatus && { status: newStatus }),
-          ...(computedTotalPoints !== undefined && {
-            totalPoints: computedTotalPoints,
-          }),
-        },
-      });
-
-      if (sectionsPayload !== undefined) {
-        const existingSections = await tx.quizSection.findMany({
-          where: { quizId: id },
-          select: { id: true },
+    const quiz = await db.$transaction(
+      async (tx) => {
+        await tx.quiz.update({
+          where: { id },
+          data: {
+            ...scalarFields,
+            ...(unitId !== undefined && { unitId }),
+            ...(gradeId !== undefined && { gradeId }),
+            ...(publishAtUTC !== undefined && { publishAt: publishAtUTC }),
+            ...(newStatus && { status: newStatus }),
+            ...(computedTotalPoints !== undefined && {
+              totalPoints: computedTotalPoints,
+            }),
+          },
         });
-        const incomingSectionIds = new Set(
-          sectionsPayload.map((s) => s.id).filter(Boolean) as string[],
-        );
-        const sectionsToDelete = existingSections
-          .map((s) => s.id)
-          .filter((secId) => !incomingSectionIds.has(secId));
 
-        const incomingQuestionIds = new Set(
-          sectionsPayload
-            .flatMap((s) => s.questions.map((q) => q.id))
-            .filter(Boolean) as string[],
-        );
-        const questionsToDelete = oldQuiz.questions
-          .map((q) => q.id)
-          .filter((qId) => !incomingQuestionIds.has(qId));
-
-        if (questionsToDelete.length > 0) {
-          await tx.quizQuestion.deleteMany({
-            where: { id: { in: questionsToDelete }, quizId: id },
+        if (sectionsPayload !== undefined) {
+          const existingSections = await tx.quizSection.findMany({
+            where: { quizId: id },
+            select: { id: true },
           });
-        }
+          const incomingSectionIds = new Set(
+            sectionsPayload.map((s) => s.id).filter(Boolean) as string[],
+          );
+          const sectionsToDelete = existingSections
+            .map((s) => s.id)
+            .filter((secId) => !incomingSectionIds.has(secId));
 
-        if (sectionsToDelete.length > 0) {
-          await tx.quizSection.deleteMany({
-            where: { id: { in: sectionsToDelete }, quizId: id },
-          });
-        }
+          const incomingQuestionIds = new Set(
+            sectionsPayload
+              .flatMap((s) => s.questions.map((q) => q.id))
+              .filter(Boolean) as string[],
+          );
+          const questionsToDelete = oldQuiz.questions
+            .map((q) => q.id)
+            .filter((qId) => !incomingQuestionIds.has(qId));
 
-        for (let sIdx = 0; sIdx < sectionsPayload.length; sIdx++) {
-          const sec = sectionsPayload[sIdx];
-          let targetSectionId = sec.id;
+          for (let sIdx = 0; sIdx < sectionsPayload.length; sIdx++) {
+            const sec = sectionsPayload[sIdx];
+            let targetSectionId = sec.id;
 
-          const existingSectionExists =
-            targetSectionId &&
-            existingSections.some((s) => s.id === targetSectionId);
+            const existingSectionExists =
+              targetSectionId &&
+              existingSections.some((s) => s.id === targetSectionId);
 
-          if (existingSectionExists && targetSectionId) {
-            await tx.quizSection.update({
-              where: { id: targetSectionId },
-              data: {
-                title: sec.title || null,
-                description: sec.description || null,
-                passageText: sec.passageText || null,
-                passageImage: sec.passageImage || null,
-                needsImage: sec.needsImage,
-                imageHint: sec.imageHint || null,
-                order: sIdx,
-              },
-            });
-          } else {
-            const createdSec = await tx.quizSection.create({
-              data: {
-                quizId: id,
-                title: sec.title || null,
-                description: sec.description || null,
-                passageText: sec.passageText || null,
-                passageImage: sec.passageImage || null,
-                needsImage: sec.needsImage,
-                imageHint: sec.imageHint || null,
-                order: sIdx,
-              },
-            });
-            targetSectionId = createdSec.id;
-          }
-
-          for (let qIdx = 0; qIdx < sec.questions.length; qIdx++) {
-            const q = sec.questions[qIdx];
-            const prevQ = q.id ? oldQuestionMap.get(q.id) : undefined;
-
-            if (prevQ) {
-              if (
-                oldQuiz._count.attempts > 0 &&
-                (prevQ.points !== q.points ||
-                  prevQ.type !== q.type ||
-                  !arraysEqual(prevQ.correctAnswers, q.correctAnswers))
-              ) {
-                needsRegrade = true;
-              }
-
-              await tx.quizQuestion.update({
-                where: { id: prevQ.id },
+            if (existingSectionExists && targetSectionId) {
+              await tx.quizSection.update({
+                where: { id: targetSectionId },
                 data: {
-                  sectionId: targetSectionId!,
-                  type: q.type,
-                  prompt: q.prompt,
-                  imageUrl: q.imageUrl || null,
-                  needsImage: q.needsImage,
-                  imageHint: q.imageHint || null,
-                  points: q.points,
-                  options: q.options as unknown as Prisma.InputJsonValue,
-                  correctAnswers: q.correctAnswers,
-                  explanation: q.explanation || null,
-                  isRequired: q.isRequired,
-                  order: qIdx,
+                  title: sec.title || null,
+                  description: sec.description || null,
+                  passageText: sec.passageText || null,
+                  passageImage: sec.passageImage || null,
+                  needsImage: sec.needsImage,
+                  imageHint: sec.imageHint || null,
+                  order: sIdx,
                 },
               });
             } else {
-              await tx.quizQuestion.create({
+              const createdSec = await tx.quizSection.create({
                 data: {
                   quizId: id,
-                  sectionId: targetSectionId!,
-                  type: q.type,
-                  prompt: q.prompt,
-                  imageUrl: q.imageUrl || null,
-                  needsImage: q.needsImage,
-                  imageHint: q.imageHint || null,
-                  points: q.points,
-                  options: q.options as unknown as Prisma.InputJsonValue,
-                  correctAnswers: q.correctAnswers,
-                  explanation: q.explanation || null,
-                  isRequired: q.isRequired,
-                  order: qIdx,
+                  title: sec.title || null,
+                  description: sec.description || null,
+                  passageText: sec.passageText || null,
+                  passageImage: sec.passageImage || null,
+                  needsImage: sec.needsImage,
+                  imageHint: sec.imageHint || null,
+                  order: sIdx,
                 },
               });
+              targetSectionId = createdSec.id;
+            }
+
+            for (let qIdx = 0; qIdx < sec.questions.length; qIdx++) {
+              const q = sec.questions[qIdx];
+              const prevQ = q.id ? oldQuestionMap.get(q.id) : undefined;
+
+              if (prevQ) {
+                if (
+                  oldQuiz._count.attempts > 0 &&
+                  (prevQ.points !== q.points ||
+                    prevQ.type !== q.type ||
+                    !arraysEqual(prevQ.correctAnswers, q.correctAnswers))
+                ) {
+                  needsRegrade = true;
+                }
+
+                await tx.quizQuestion.update({
+                  where: { id: prevQ.id },
+                  data: {
+                    sectionId: targetSectionId!,
+                    type: q.type,
+                    prompt: q.prompt,
+                    imageUrl: q.imageUrl || null,
+                    needsImage: q.needsImage,
+                    imageHint: q.imageHint || null,
+                    points: q.points,
+                    options: q.options as unknown as Prisma.InputJsonValue,
+                    correctAnswers: q.correctAnswers,
+                    explanation: q.explanation || null,
+                    isRequired: q.isRequired,
+                    order: qIdx,
+                  },
+                });
+              } else {
+                await tx.quizQuestion.create({
+                  data: {
+                    quizId: id,
+                    sectionId: targetSectionId!,
+                    type: q.type,
+                    prompt: q.prompt,
+                    imageUrl: q.imageUrl || null,
+                    needsImage: q.needsImage,
+                    imageHint: q.imageHint || null,
+                    points: q.points,
+                    options: q.options as unknown as Prisma.InputJsonValue,
+                    correctAnswers: q.correctAnswers,
+                    explanation: q.explanation || null,
+                    isRequired: q.isRequired,
+                    order: qIdx,
+                  },
+                });
+              }
             }
           }
-        }
-      }
 
-      return tx.quiz.findUniqueOrThrow({
-        where: { id },
-        include: {
-          lesson: {
-            include: { unit: { include: { grade: true } } },
+          if (questionsToDelete.length > 0) {
+            await tx.quizQuestion.deleteMany({
+              where: { id: { in: questionsToDelete }, quizId: id },
+            });
+          }
+
+          if (sectionsToDelete.length > 0) {
+            await tx.quizSection.deleteMany({
+              where: { id: { in: sectionsToDelete }, quizId: id },
+            });
+          }
+        }
+
+        return tx.quiz.findUniqueOrThrow({
+          where: { id },
+          include: {
+            lesson: {
+              include: { unit: { include: { grade: true } } },
+            },
+            unit: { include: { grade: true } },
+            grade: true,
+            sections: {
+              orderBy: { order: "asc" },
+              include: { questions: { orderBy: { order: "asc" } } },
+            },
+            _count: { select: { questions: true, attempts: true } },
           },
-          unit: { include: { grade: true } },
-          grade: true,
-          sections: {
-            orderBy: { order: "asc" },
-            include: { questions: { orderBy: { order: "asc" } } },
-          },
-          _count: { select: { questions: true, attempts: true } },
-        },
-      });
-    });
+        });
+      },
+      { timeout: 20000 },
+    );
 
     if (
       validatedData.title ||

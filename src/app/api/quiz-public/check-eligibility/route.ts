@@ -45,7 +45,6 @@ export async function POST(request: Request) {
       select: {
         id: true,
         name: true,
-        parentPhone: true,
         _count: {
           select: {
             attempts: {
@@ -68,7 +67,6 @@ export async function POST(request: Request) {
       participant: participant
         ? {
             name: participant.name,
-            parentPhone: participant.parentPhone,
           }
         : null,
     });

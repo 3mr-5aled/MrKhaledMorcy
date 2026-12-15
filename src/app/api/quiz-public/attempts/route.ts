@@ -52,7 +52,10 @@ export async function POST(request: Request) {
       where: { id: data.quizId },
       include: {
         questions: {
-          orderBy: { order: "asc" },
+          include: {
+            section: { select: { order: true } },
+          },
+          orderBy: [{ section: { order: "asc" } }, { order: "asc" }],
         },
       },
     });
@@ -69,44 +72,70 @@ export async function POST(request: Request) {
       data.answers.map((a) => [a.questionId, a]),
     );
 
-    const startedAtDate = data.startedAt ? new Date(data.startedAt) : new Date();
     const submittedAtDate = new Date();
+    const rawStarted = data.startedAt ? new Date(data.startedAt) : submittedAtDate;
+    const isValidStarted = !Number.isNaN(rawStarted.getTime());
+    const minAllowedStart = new Date(
+      submittedAtDate.getTime() - 24 * 60 * 60 * 1000,
+    );
+    const startedAtDate =
+      !isValidStarted || rawStarted > submittedAtDate
+        ? submittedAtDate
+        : rawStarted < minAllowedStart
+          ? minAllowedStart
+          : rawStarted;
+
     const timeSpentSeconds = Math.max(
       0,
       Math.round((submittedAtDate.getTime() - startedAtDate.getTime()) / 1000),
     );
 
     const result = await db.$transaction(async (tx) => {
-      const participant = await tx.quizParticipant.upsert({
+      const lockKey = `${quiz.id}:${normalizedPhone}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+
+      const existingParticipant = await tx.quizParticipant.findUnique({
         where: { phone: normalizedPhone },
-        update: {
-          name: data.name,
-          ...(normalizedParentPhone !== null && {
-            parentPhone: normalizedParentPhone,
-          }),
-          ...(quiz.gradeId && { gradeId: quiz.gradeId }),
-        },
-        create: {
-          phone: normalizedPhone,
-          name: data.name,
-          parentPhone: normalizedParentPhone,
-          gradeId: quiz.gradeId ?? null,
-        },
       });
 
-      const previousAttemptsCount = await tx.quizAttempt.count({
-        where: {
-          quizId: quiz.id,
-          participantId: participant.id,
-        },
-      });
+      let previousAttemptsCount = 0;
+      if (existingParticipant) {
+        previousAttemptsCount = await tx.quizAttempt.count({
+          where: {
+            quizId: quiz.id,
+            participantId: existingParticipant.id,
+          },
+        });
 
-      if (
-        quiz.maxAttempts > 0 &&
-        previousAttemptsCount >= quiz.maxAttempts
-      ) {
-        return { limitExceeded: true as const };
+        if (
+          quiz.maxAttempts > 0 &&
+          previousAttemptsCount >= quiz.maxAttempts
+        ) {
+          return { limitExceeded: true as const };
+        }
       }
+
+      const participant = existingParticipant
+        ? await tx.quizParticipant.update({
+            where: { id: existingParticipant.id },
+            data: {
+              ...(!existingParticipant.name.trim() && { name: data.name }),
+              ...(!existingParticipant.parentPhone &&
+                normalizedParentPhone !== null && {
+                  parentPhone: normalizedParentPhone,
+                }),
+              ...(!existingParticipant.gradeId &&
+                quiz.gradeId && { gradeId: quiz.gradeId }),
+            },
+          })
+        : await tx.quizParticipant.create({
+            data: {
+              phone: normalizedPhone,
+              name: data.name,
+              parentPhone: normalizedParentPhone,
+              gradeId: quiz.gradeId ?? null,
+            },
+          });
 
       const gradedRows = quiz.questions.map((q) => {
         const input = answerInputMap.get(q.id);
@@ -165,6 +194,8 @@ export async function POST(request: Request) {
                 options: row.question.options,
                 correctAnswers: row.question.correctAnswers,
                 explanation: row.question.explanation,
+                sectionOrder: row.question.section.order,
+                questionOrder: row.question.order,
               } as unknown as Prisma.InputJsonValue,
               selectedOptions: row.selectedOptions,
               textAnswer: row.textAnswer,
@@ -210,30 +241,34 @@ export async function POST(request: Request) {
     }
 
     const includeAnswers = visibility === "IMMEDIATE_WITH_ANSWERS";
+    const answerByQuestionId = new Map(
+      attempt.answers.map((ans) => [ans.questionId, ans]),
+    );
 
     const reviewAnswers = includeAnswers
-      ? attempt.answers.map((ans) => {
-          const matched = gradedRows.find(
-            (r) => r.question.id === ans.questionId,
-          );
-          const q = matched?.question;
-          return {
-            id: ans.id,
-            questionId: ans.questionId,
-            prompt: q?.prompt ?? "",
-            type: (q?.type ?? "SINGLE_CHOICE") as QuestionType,
-            imageUrl: q?.imageUrl ?? null,
-            options: ((q?.options as unknown as QuizOption[]) ?? []),
-            selectedOptions: ans.selectedOptions,
-            textAnswer: ans.textAnswer,
-            isCorrect: ans.isCorrect,
-            pointsAwarded: ans.pointsAwarded,
-            maxPoints: ans.maxPoints,
-            isManuallyGraded: ans.isManuallyGraded,
-            feedback: ans.feedback,
-            correctAnswers: q?.correctAnswers ?? [],
-            explanation: q?.explanation ?? null,
-          };
+      ? gradedRows.flatMap((row) => {
+          const ans = answerByQuestionId.get(row.question.id);
+          if (!ans) return [];
+          const q = row.question;
+          return [
+            {
+              id: ans.id,
+              questionId: ans.questionId,
+              prompt: q.prompt,
+              type: q.type as QuestionType,
+              imageUrl: q.imageUrl ?? null,
+              options: (q.options as unknown as QuizOption[]) ?? [],
+              selectedOptions: ans.selectedOptions,
+              textAnswer: ans.textAnswer,
+              isCorrect: ans.isCorrect,
+              pointsAwarded: ans.pointsAwarded,
+              maxPoints: ans.maxPoints,
+              isManuallyGraded: ans.isManuallyGraded,
+              feedback: ans.feedback,
+              correctAnswers: q.correctAnswers ?? [],
+              explanation: q.explanation ?? null,
+            },
+          ];
         })
       : undefined;
 

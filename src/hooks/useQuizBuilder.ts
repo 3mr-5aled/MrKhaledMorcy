@@ -85,6 +85,27 @@ export function createEmptySection(order = 0): QuizSectionDTO {
   };
 }
 
+function normalizeLoadedSections(
+  rawSections: QuizSectionDTO[],
+): QuizSectionDTO[] {
+  return rawSections.map((sec, sIdx) => ({
+    ...sec,
+    title: sec.title || "",
+    description: sec.description || "",
+    passageText: sec.passageText || "",
+    order: sIdx,
+    questions: (sec.questions || []).map((ques, qIdx) => ({
+      ...ques,
+      options: Array.isArray(ques.options) ? ques.options : [],
+      correctAnswers: Array.isArray(ques.correctAnswers)
+        ? ques.correctAnswers
+        : [],
+      explanation: ques.explanation || "",
+      order: qIdx,
+    })),
+  }));
+}
+
 export function useQuizBuilder(quizId?: string) {
   const router = useRouter();
   const [settings, setSettings] =
@@ -157,26 +178,7 @@ export function useQuizBuilder(quizId?: string) {
           });
 
           if (Array.isArray(q.sections) && q.sections.length > 0) {
-            setSections(
-              q.sections.map((sec: QuizSectionDTO, sIdx: number) => ({
-                ...sec,
-                title: sec.title || "",
-                description: sec.description || "",
-                passageText: sec.passageText || "",
-                order: sIdx,
-                questions: (sec.questions || []).map(
-                  (ques: QuizQuestionDTO, qIdx: number) => ({
-                    ...ques,
-                    options: Array.isArray(ques.options) ? ques.options : [],
-                    correctAnswers: Array.isArray(ques.correctAnswers)
-                      ? ques.correctAnswers
-                      : [],
-                    explanation: ques.explanation || "",
-                    order: qIdx,
-                  }),
-                ),
-              })),
-            );
+            setSections(normalizeLoadedSections(q.sections));
           }
         }
       } catch (err) {
@@ -226,6 +228,15 @@ export function useQuizBuilder(quizId?: string) {
   };
 
   const applyJsonImport = (imported: ParsedQuizImport) => {
+    if (
+      attemptsCount > 0 &&
+      !confirm(
+        "هذا الاختبار عليه محاولات طلاب بالفعل. استيراد JSON سيستبدل جميع الأقسام والأسئلة الحالية. هل تريد المتابعة؟",
+      )
+    ) {
+      return;
+    }
+
     setSections(imported.sections);
     setSettings((prev) => ({
       ...prev,
@@ -432,6 +443,9 @@ export function useQuizBuilder(quizId?: string) {
             ? formatForDateTimeInput(data.publishAt)
             : "",
         }));
+        if (Array.isArray(data.sections) && data.sections.length > 0) {
+          setSections(normalizeLoadedSections(data.sections));
+        }
         if (data.needsRegrade) {
           setNeedsRegrade(true);
         }
