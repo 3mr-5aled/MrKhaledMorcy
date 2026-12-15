@@ -1,6 +1,6 @@
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
-import { apiError, apiSuccess, apiValidationError, getAuthSession, unauthorizedResponse } from "@/lib/apiResponse";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { z } from "zod";
 
 const unitSchema = z.object({
@@ -40,13 +40,8 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
-
+export const POST = withAdminGuard(
+  async (request, _ctx, session) => {
     const body = await request.json();
     const validatedData = unitSchema.parse(body);
 
@@ -71,12 +66,6 @@ export async function POST(request: Request) {
     });
 
     return apiSuccess(unit, 201);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return apiValidationError(error.issues);
-    }
-
-    console.error("Error creating unit:", error);
-    return apiError("حدث خطأ أثناء إنشاء الوحدة");
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء إنشاء الوحدة" },
+);

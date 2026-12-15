@@ -1,5 +1,6 @@
 "use client";
 
+import { isQuestionManualGrading } from "@/lib/quizEvaluation";
 import showToast from "@/lib/toast";
 import type { QuestionType, QuizOption } from "@/types/quiz";
 import { CheckCircle2, Loader2, Save, X, XCircle } from "lucide-react";
@@ -19,6 +20,7 @@ interface AttemptAnswerRow {
   pointsAwarded: number;
   maxPoints: number;
   isManuallyGraded: boolean;
+  requiresManualGrading?: boolean;
   feedback: string | null;
   question: {
     id: string;
@@ -109,9 +111,9 @@ export default function GradingModal({
                 ans.questionSnapshot?.correctAnswers?.length ??
                 0) > 0;
             return (
-              qType === "ESSAY" ||
-              (qType === "SHORT_ANSWER" && !hasAccepted) ||
-              ans.isManuallyGraded
+              ans.requiresManualGrading ??
+              (isQuestionManualGrading(qType, hasAccepted) ||
+                ans.isManuallyGraded)
             );
           })
           .map((ans) => ({
@@ -188,9 +190,9 @@ export default function GradingModal({
                   ans.questionSnapshot?.correctAnswers ??
                   [];
                 const isManual =
-                  qType === "ESSAY" ||
-                  (qType === "SHORT_ANSWER" && correctAnswers.length === 0) ||
-                  ans.isManuallyGraded;
+                  ans.requiresManualGrading ??
+                  (isQuestionManualGrading(qType, correctAnswers.length > 0) ||
+                    ans.isManuallyGraded);
 
                 const currentGrade = grades[ans.id] ?? {
                   pointsAwarded: ans.pointsAwarded,

@@ -1,21 +1,9 @@
-import {
-  apiError,
-  apiSuccess,
-  getAuthSession,
-  unauthorizedResponse,
-} from "@/lib/apiResponse";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }) => {
+    const { id } = await params;
 
     const participant = await db.quizParticipant.findUnique({
       where: { id },
@@ -42,8 +30,6 @@ export async function GET(
     }
 
     return apiSuccess(participant);
-  } catch (error) {
-    console.error("Error fetching participant:", error);
-    return apiError("حدث خطأ أثناء جلب ملف الطالب", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء جلب ملف الطالب" },
+);

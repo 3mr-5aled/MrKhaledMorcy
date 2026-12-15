@@ -1,9 +1,11 @@
 "use client";
 
 import testimonialsData from "@/data/testimonials.json";
+import { getYearsOfExperience } from "@/lib/dateUtils";
 import { useEffect, useState } from "react";
 
 export default function Feedback() {
+  const yearsOfExperience = getYearsOfExperience();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
 
@@ -169,7 +171,9 @@ export default function Feedback() {
             <div className="text-gray-600">حصة مسجلة</div>
           </div>
           <div className="text-center p-6 bg-gray-50 rounded-2xl">
-            <div className="text-3xl font-bold text-[#EF476F] mb-2">26</div>
+            <div className="text-3xl font-bold text-[#EF476F] mb-2">
+              {yearsOfExperience}
+            </div>
             <div className="text-gray-600">سنة خبرة</div>
           </div>
         </div>

@@ -4,107 +4,28 @@ import {
   apiSuccess,
   apiValidationError,
   getAuthSession,
-  unauthorizedResponse,
+  isAdminSession,
+  withAdminGuard,
 } from "@/lib/apiResponse";
-import { calculateStatus, formatEgyptDate, toUTC } from "@/lib/dateUtils";
+import {
+  buildCurriculumFilter,
+  resolveCreatePublishState,
+  resolveCurriculumPlacement,
+} from "@/lib/contentPublishing";
+import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import {
+  calculateQuizTotalPoints,
+  createQuizSchema,
+  getDefaultResultVisibility,
+  validateQuizSectionsSemantics,
+} from "@/lib/quizAuthoring";
 import type { Prisma } from "@prisma/client";
-import { z } from "zod";
-
-const optionSchema = z.object({
-  id: z.string().min(1),
-  text: z.string().min(1, "نص الاختيار مطلوب"),
-  imageUrl: z.string().optional().nullable(),
-});
-
-const questionSchema = z.object({
-  id: z.string().optional(),
-  type: z.enum(["SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "ESSAY"]),
-  prompt: z.string().min(1, "نص السؤال مطلوب"),
-  imageUrl: z.string().optional().nullable(),
-  needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
-  points: z.number().min(0).default(1),
-  options: z.array(optionSchema).optional().default([]),
-  correctAnswers: z.array(z.string()).optional().default([]),
-  explanation: z.string().optional().nullable(),
-  isRequired: z.boolean().optional().default(true),
-  order: z.number().int().min(0).default(0),
-});
-
-const sectionSchema = z.object({
-  id: z.string().optional(),
-  title: z.string().optional().nullable(),
-  description: z.string().optional().nullable(),
-  passageText: z.string().optional().nullable(),
-  passageImage: z.string().optional().nullable(),
-  needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
-  order: z.number().int().min(0).default(0),
-  questions: z.array(questionSchema).default([]),
-});
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-const createQuizSchema = z
-  .object({
-    title: z.string().min(1, "العنوان مطلوب"),
-    description: z.string().optional().nullable(),
-    mode: z.enum(["NATIVE", "GOOGLE_FORM"]).default("NATIVE"),
-    googleFormUrl: z.string().optional().nullable(),
-    lessonId: z.string().min(1).optional().nullable(),
-    unitId: z.string().optional().nullable(),
-    gradeId: z.string().optional().nullable(),
-    categoryType: z.enum(["LESSON", "UNIT_EXERCISE", "EXAM", "OTHER"], {
-      message: "نوع الفئة غير صالح",
-    }),
-    customTitle: z.string().optional().nullable(),
-    order: z.number().int().min(0).default(0),
-    duration: z.number().int().min(1).optional().nullable(),
-    resultVisibility: z
-      .enum([
-        "IMMEDIATE_WITH_ANSWERS",
-        "IMMEDIATE_SCORE_ONLY",
-        "AFTER_MANUAL_RELEASE",
-      ])
-      .optional(),
-    maxAttempts: z.number().int().min(0).default(1),
-    shuffleQuestions: z.boolean().default(false),
-    shuffleOptions: z.boolean().default(false),
-    publishAt: z.string().datetime().optional().nullable(),
-    status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED"]).optional(),
-    isVisible: z.boolean().default(true),
-    sections: z.array(sectionSchema).optional().default([]),
-  })
-  .refine((data) => data.lessonId || data.unitId || data.gradeId, {
-    message: "يجب تحديد المرحلة أو الوحدة أو الدرس",
-    path: ["lessonId"],
-  })
-  .refine(
-    (data) => {
-      if (data.mode === "GOOGLE_FORM") {
-        if (!data.googleFormUrl) return false;
-        return isHttpUrl(data.googleFormUrl);
-      }
-      return true;
-    },
-    {
-      message: "يجب إدخال رابط Google Form صالح",
-      path: ["googleFormUrl"],
-    },
-  );
 
 export async function GET(request: Request) {
   try {
     const session = await getAuthSession();
-    const isAdmin = !!session?.user?.id;
+    const isAdmin = isAdminSession(session);
 
     const { searchParams } = new URL(request.url);
     const lessonId = searchParams.get("lessonId");
@@ -112,27 +33,13 @@ export async function GET(request: Request) {
     const gradeId = searchParams.get("gradeId");
     const categoryType = searchParams.get("categoryType");
 
-    const where: Prisma.QuizWhereInput = {
-      ...(categoryType && {
-        categoryType: categoryType as Prisma.EnumCategoryTypeFilter<"Quiz">,
-      }),
-      ...(!isAdmin && {
-        isVisible: true,
-        status: "PUBLISHED",
-      }),
-    };
-
-    if (lessonId) {
-      where.lessonId = lessonId;
-    } else if (unitId) {
-      where.OR = [{ unitId }, { lesson: { unitId } }];
-    } else if (gradeId) {
-      where.OR = [
-        { gradeId },
-        { unit: { gradeId } },
-        { lesson: { unit: { gradeId } } },
-      ];
-    }
+    const where = buildCurriculumFilter({
+      lessonId,
+      unitId,
+      gradeId,
+      categoryType,
+      isAdmin,
+    }) as Prisma.QuizWhereInput;
 
     const quizzes = await db.quiz.findMany({
       where,
@@ -192,13 +99,8 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
-
+export const POST = withAdminGuard(
+  async (request, _ctx, session) => {
     const body = await request.json();
     const parsed = createQuizSchema.safeParse(body);
     if (!parsed.success) {
@@ -207,41 +109,30 @@ export async function POST(request: Request) {
 
     const data = parsed.data;
 
-    let unitId = data.unitId || null;
-    let gradeId = data.gradeId || null;
+    const placement = await resolveCurriculumPlacement({
+      lessonId: data.lessonId,
+      unitId: data.unitId,
+      gradeId: data.gradeId,
+    });
 
-    if (data.lessonId) {
-      const lesson = await db.lesson.findUnique({
-        where: { id: data.lessonId },
-        include: { unit: true },
+    const publish = resolveCreatePublishState({
+      status: data.status,
+      publishAt: data.publishAt,
+    });
+
+    if (data.mode === "NATIVE") {
+      const semantic = validateQuizSectionsSemantics(data.sections, {
+        strict: publish.status !== "DRAFT",
       });
-      if (lesson) {
-        unitId = lesson.unitId;
-        gradeId = lesson.unit.gradeId;
-      }
-    } else if (unitId) {
-      const unit = await db.unit.findUnique({ where: { id: unitId } });
-      if (unit) {
-        gradeId = unit.gradeId;
+      if (!semantic.valid) {
+        return apiError(semantic.errors[0], 400);
       }
     }
 
-    const publishAtUTC = data.publishAt ? toUTC(data.publishAt) : null;
-    const autoStatus = calculateStatus(publishAtUTC, data.status);
-    const defaultVisibility =
-      data.categoryType === "EXAM"
-        ? "IMMEDIATE_SCORE_ONLY"
-        : "IMMEDIATE_WITH_ANSWERS";
+    const defaultVisibility = getDefaultResultVisibility(data.categoryType);
 
     const totalPoints =
-      data.mode === "NATIVE"
-        ? data.sections.reduce(
-            (sum, sec) =>
-              sum +
-              sec.questions.reduce((qSum, q) => qSum + (q.points || 0), 0),
-            0,
-          )
-        : 0;
+      data.mode === "NATIVE" ? calculateQuizTotalPoints(data.sections) : 0;
 
     const quiz = await db.$transaction(async (tx) => {
       const createdQuiz = await tx.quiz.create({
@@ -251,9 +142,9 @@ export async function POST(request: Request) {
           mode: data.mode,
           googleFormUrl:
             data.mode === "GOOGLE_FORM" ? (data.googleFormUrl ?? null) : null,
-          lessonId: data.lessonId || null,
-          unitId,
-          gradeId,
+          lessonId: placement.lessonId,
+          unitId: placement.unitId,
+          gradeId: placement.gradeId,
           categoryType: data.categoryType,
           customTitle: data.customTitle ?? null,
           order: data.order,
@@ -263,8 +154,8 @@ export async function POST(request: Request) {
           shuffleQuestions: data.shuffleQuestions,
           shuffleOptions: data.shuffleOptions,
           totalPoints,
-          publishAt: publishAtUTC,
-          status: data.status || autoStatus,
+          publishAt: publish.publishAt,
+          status: publish.status,
           isVisible: data.isVisible,
         },
       });
@@ -324,9 +215,8 @@ export async function POST(request: Request) {
       });
     });
 
-    const activityAction = quiz.publishAt ? "SCHEDULE" : "CREATE";
     await logActivity({
-      action: activityAction,
+      action: publish.activityAction,
       entityType: "quiz",
       entityId: quiz.id,
       entityName: quiz.title,
@@ -337,8 +227,6 @@ export async function POST(request: Request) {
     });
 
     return apiSuccess(quiz, 201);
-  } catch (error) {
-    console.error("Error creating quiz:", error);
-    return apiError("حدث خطأ أثناء إنشاء الاختبار", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء إنشاء الاختبار" },
+);

@@ -1,9 +1,14 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import {
+  apiError,
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { mapSessionForResponse } from "@/lib/sessions";
-import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -21,16 +26,10 @@ const sessionSchema = z.object({
   gradeId: z.string().min(1, "الصف الدراسي مطلوب"),
 });
 
-type AuthSession = {
-  user?: {
-    id?: string;
-  };
-} | null;
-
 export async function GET(request: Request) {
   try {
-    const session = (await getServerSession(authOptions)) as AuthSession;
-    const isAdmin = !!session?.user?.id;
+    const session = await getAuthSession();
+    const isAdmin = isAdminSession(session);
     const { searchParams } = new URL(request.url);
     const gradeId = searchParams.get("gradeId");
 
@@ -64,13 +63,8 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  try {
-    const session = (await getServerSession(authOptions)) as AuthSession;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withAdminGuard(
+  async (request, _ctx, session) => {
     const body = await request.json();
     const validatedData = sessionSchema.parse(body);
     const grade = await db.grade.findUnique({
@@ -78,10 +72,7 @@ export async function POST(request: Request) {
     });
 
     if (!grade) {
-      return NextResponse.json(
-        { error: "الصف الدراسي غير موجود" },
-        { status: 404 },
-      );
+      return apiError("الصف الدراسي غير موجود", 404);
     }
 
     const liveSession = await db.liveSession.create({
@@ -110,21 +101,10 @@ export async function POST(request: Request) {
       userId: session.user.id,
     });
 
-    return NextResponse.json(mapSessionForResponse(liveSession), {
-      status: 201,
-    });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
-
-    console.error("Error creating session:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء إنشاء الحصة المباشرة" },
-      { status: 500 },
+    return apiSuccess(
+      mapSessionForResponse(liveSession, { includeLink: true }),
+      201,
     );
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء إنشاء الحصة المباشرة" },
+);

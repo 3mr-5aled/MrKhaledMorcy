@@ -1,7 +1,19 @@
 import { logActivity } from "@/lib/activity";
-import { calculateStatus, formatEgyptDate, toUTC } from "@/lib/dateUtils";
+import {
+  apiError,
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
+import {
+  buildCurriculumFilter,
+  normalizeAnswerBody,
+  resolveCreatePublishState,
+  resolveCurriculumPlacement,
+} from "@/lib/contentPublishing";
+import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
-import { apiError, apiSuccess, apiValidationError, getAuthSession, unauthorizedResponse } from "@/lib/apiResponse";
 import { z } from "zod";
 
 const answerSchema = z
@@ -49,7 +61,7 @@ const answerSchema = z
 export async function GET(request: Request) {
   try {
     const session = await getAuthSession();
-    const isAdmin = !!session?.user?.id;
+    const isAdmin = isAdminSession(session);
 
     const { searchParams } = new URL(request.url);
     const lessonId = searchParams.get("lessonId");
@@ -58,25 +70,13 @@ export async function GET(request: Request) {
     const categoryType = searchParams.get("categoryType");
 
     const answers = await db.answer.findMany({
-      where: {
-        ...(lessonId && { lessonId }),
-        ...(categoryType && { categoryType: categoryType as any }),
-        ...(unitId && {
-          OR: [{ unitId }, { lesson: { unitId } }],
-        }),
-        ...(gradeId && {
-          OR: [
-            { gradeId },
-            { unit: { gradeId } },
-            { lesson: { unit: { gradeId } } },
-          ],
-        }),
-        // Only show published/visible answers to non-admin users
-        ...(!isAdmin && {
-          isVisible: true,
-          status: "PUBLISHED",
-        }),
-      },
+      where: buildCurriculumFilter({
+        lessonId,
+        unitId,
+        gradeId,
+        categoryType,
+        isAdmin,
+      }),
       orderBy: { order: "asc" },
       include: {
         lesson: {
@@ -104,58 +104,30 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
-
+export const POST = withAdminGuard(
+  async (request, _ctx, session) => {
     const body = await request.json();
+    const validatedData = answerSchema.parse(normalizeAnswerBody(body));
 
-    // Clean up empty string fields to null or undefined
-    const cleanedBody = {
-      ...body,
-      lessonId: body.lessonId === "" ? null : body.lessonId,
-      unitId: body.unitId === "" ? null : body.unitId,
-      gradeId: body.gradeId === "" ? null : body.gradeId,
-      externalUrl: body.externalUrl === "" ? null : body.externalUrl,
-      customTitle: body.customTitle === "" ? null : body.customTitle,
-      description: body.description === "" ? null : body.description,
-    };
+    const placement = await resolveCurriculumPlacement({
+      lessonId: validatedData.lessonId,
+      unitId: validatedData.unitId,
+      gradeId: validatedData.gradeId,
+    });
 
-    const validatedData = answerSchema.parse(cleanedBody);
-
-    // If lessonId is provided, automatically set unitId and gradeId from the lesson
-    let finalUnitId = validatedData.unitId;
-    let finalGradeId = validatedData.gradeId;
-
-    if (validatedData.lessonId) {
-      const lesson = await db.lesson.findUnique({
-        where: { id: validatedData.lessonId },
-        include: { unit: true },
-      });
-      if (lesson) {
-        finalUnitId = lesson.unitId;
-        finalGradeId = lesson.unit.gradeId;
-      }
-    }
-
-    // Convert Egypt time to UTC for storage
-    const publishAtUTC = validatedData.publishAt
-      ? toUTC(validatedData.publishAt)
-      : null;
-
-    // Auto-calculate status based on publishAt date
-    const autoStatus = calculateStatus(publishAtUTC, validatedData.status);
+    const publish = resolveCreatePublishState({
+      status: validatedData.status,
+      publishAt: validatedData.publishAt,
+    });
 
     const answer = await db.answer.create({
       data: {
         ...validatedData,
-        unitId: finalUnitId,
-        gradeId: finalGradeId,
-        publishAt: publishAtUTC,
-        status: validatedData.status || autoStatus,
+        lessonId: placement.lessonId,
+        unitId: placement.unitId,
+        gradeId: placement.gradeId,
+        publishAt: publish.publishAt,
+        status: publish.status,
       },
       include: {
         lesson: {
@@ -176,10 +148,8 @@ export async function POST(request: Request) {
       },
     });
 
-    // Log activity with appropriate action
-    const activityAction = answer.publishAt ? "SCHEDULE" : "CREATE";
     await logActivity({
-      action: activityAction,
+      action: publish.activityAction,
       entityType: "answer",
       entityId: answer.id,
       entityName: answer.title,
@@ -190,13 +160,6 @@ export async function POST(request: Request) {
     });
 
     return apiSuccess(answer, 201);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      console.error("Validation error:", error.issues);
-      return apiValidationError(error.issues);
-    }
-
-    console.error("Error creating answer:", error);
-    return apiError("حدث خطأ أثناء إنشاء الإجابة");
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء إنشاء الإجابة" },
+);

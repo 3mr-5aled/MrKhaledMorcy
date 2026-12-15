@@ -1,9 +1,14 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import {
+  apiError,
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { mapSessionForResponse } from "@/lib/sessions";
-import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -21,21 +26,15 @@ const sessionSchema = z.object({
   gradeId: z.string().min(1).optional(),
 });
 
-type AuthSession = {
-  user?: {
-    id?: string;
-  };
-} | null;
-
 export async function GET(
-  request: Request,
+  _request: Request,
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
 
   try {
-    const session = (await getServerSession(authOptions)) as AuthSession;
-    const isAdmin = !!session?.user?.id;
+    const session = await getAuthSession();
+    const isAdmin = isAdminSession(session);
     const liveSession = await db.liveSession.findUnique({
       where: { id },
       include: {
@@ -68,27 +67,16 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-
-  try {
-    const session = (await getServerSession(authOptions)) as AuthSession;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (request, { params }, session) => {
+    const { id } = await params;
 
     const body = await request.json();
     const validatedData = sessionSchema.parse(body);
     const oldSession = await db.liveSession.findUnique({ where: { id } });
 
     if (!oldSession) {
-      return NextResponse.json(
-        { error: "الحصة المباشرة غير موجودة" },
-        { status: 404 },
-      );
+      return apiError("الحصة المباشرة غير موجودة", 404);
     }
 
     if (validatedData.gradeId) {
@@ -97,10 +85,7 @@ export async function PUT(
       });
 
       if (!grade) {
-        return NextResponse.json(
-          { error: "الصف الدراسي غير موجود" },
-          { status: 404 },
-        );
+        return apiError("الصف الدراسي غير موجود", 404);
       }
     }
 
@@ -138,42 +123,21 @@ export async function PUT(
       userId: session.user.id,
     });
 
-    return NextResponse.json(mapSessionForResponse(liveSession));
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
-
-    console.error("Error updating session:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء تحديث الحصة المباشرة" },
-      { status: 500 },
+    return apiSuccess(
+      mapSessionForResponse(liveSession, { includeLink: true }),
     );
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء تحديث الحصة المباشرة" },
+);
 
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-
-  try {
-    const session = (await getServerSession(authOptions)) as AuthSession;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     const liveSession = await db.liveSession.findUnique({ where: { id } });
 
     if (!liveSession) {
-      return NextResponse.json(
-        { error: "الحصة المباشرة غير موجودة" },
-        { status: 404 },
-      );
+      return apiError("الحصة المباشرة غير موجودة", 404);
     }
 
     await db.liveSession.delete({ where: { id } });
@@ -186,12 +150,7 @@ export async function DELETE(
       userId: session.user.id,
     });
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting session:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء حذف الحصة المباشرة" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess({ success: true });
+  },
+  { errorMessage: "حدث خطأ أثناء حذف الحصة المباشرة" },
+);

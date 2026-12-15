@@ -3,11 +3,14 @@ import {
   apiError,
   apiSuccess,
   apiValidationError,
-  getAuthSession,
-  unauthorizedResponse,
+  withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { recalculateAttemptTotals, roundToHalf } from "@/lib/quizGrading";
+import {
+  computeManualGradeUpdate,
+  recalculateAttemptTotals,
+  resolveAnswerQuestionMeta,
+} from "@/lib/quizEvaluation";
 import type { QuestionType } from "@/types/quiz";
 import { z } from "zod";
 
@@ -24,16 +27,9 @@ const manualGradeSchema = z.object({
     .default([]),
 });
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ attemptId: string }> },
-) {
-  const { attemptId } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const GET = withAdminGuard<{ params: Promise<{ attemptId: string }> }>(
+  async (_request, { params }) => {
+    const { attemptId } = await params;
 
     const attempt = await db.quizAttempt.findUnique({
       where: { id: attemptId },
@@ -63,42 +59,25 @@ export async function GET(
       return apiError("المحاولة غير موجودة", 404);
     }
 
-    const getOrderKey = (ans: (typeof attempt.answers)[number]) => {
-      const snap = ans.questionSnapshot as {
-        sectionOrder?: number;
-        questionOrder?: number;
-      } | null;
-      return {
-        sec: ans.question?.section?.order ?? snap?.sectionOrder ?? 9999,
-        q: ans.question?.order ?? snap?.questionOrder ?? 9999,
-      };
-    };
-    const orderedAnswers = [...attempt.answers].sort((a, b) => {
-      const ka = getOrderKey(a);
-      const kb = getOrderKey(b);
-      return ka.sec - kb.sec || ka.q - kb.q;
-    });
+    const orderedAnswers = [...attempt.answers]
+      .map((ans) => ({ ans, meta: resolveAnswerQuestionMeta(ans) }))
+      .sort((a, b) => a.meta.order - b.meta.order)
+      .map(({ ans, meta }) => ({
+        ...ans,
+        requiresManualGrading: meta.requiresManualGrading,
+      }));
 
     return apiSuccess({
       ...attempt,
       answers: orderedAnswers,
     });
-  } catch (error) {
-    console.error("Error fetching attempt:", error);
-    return apiError("حدث خطأ أثناء جلب تفاصيل المحاولة", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء جلب تفاصيل المحاولة" },
+);
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ attemptId: string }> },
-) {
-  const { attemptId } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ attemptId: string }> }>(
+  async (request, { params }, session) => {
+    const { attemptId } = await params;
 
     const body = await request.json();
     const parsed = manualGradeSchema.safeParse(body);
@@ -135,35 +114,20 @@ export async function PUT(
       }> = [];
 
       for (const ans of attempt.answers) {
-        const snapshot = (ans.questionSnapshot as {
-          type?: QuestionType;
-          correctAnswers?: string[];
-        } | null) ?? {};
-        const qType: QuestionType =
-          (ans.question?.type as QuestionType) ??
-          snapshot.type ??
-          "SINGLE_CHOICE";
-        const hasAccepted = ans.question
-          ? ans.question.correctAnswers.length > 0
-          : (snapshot.correctAnswers?.length ?? 0) > 0;
+        const meta = resolveAnswerQuestionMeta(ans);
 
         const gradeInput = gradeMap.get(ans.id);
         if (gradeInput) {
-          const clampedPoints = roundToHalf(
-            Math.min(ans.maxPoints, Math.max(0, gradeInput.pointsAwarded)),
+          const updatedGrade = computeManualGradeUpdate(
+            ans.maxPoints,
+            gradeInput.pointsAwarded,
           );
-          const isCorrect =
-            ans.maxPoints > 0 && clampedPoints >= ans.maxPoints
-              ? true
-              : clampedPoints === 0
-                ? false
-                : null;
 
           await tx.attemptAnswer.update({
             where: { id: ans.id },
             data: {
-              pointsAwarded: clampedPoints,
-              isCorrect,
+              pointsAwarded: updatedGrade.pointsAwarded,
+              isCorrect: updatedGrade.isCorrect,
               isManuallyGraded: true,
               feedback:
                 gradeInput.feedback !== undefined
@@ -173,19 +137,19 @@ export async function PUT(
           });
 
           summaries.push({
-            pointsAwarded: clampedPoints,
+            pointsAwarded: updatedGrade.pointsAwarded,
             maxPoints: ans.maxPoints,
             isManuallyGraded: true,
-            type: qType,
-            hasAcceptedAnswers: hasAccepted,
+            type: meta.type,
+            hasAcceptedAnswers: meta.hasAcceptedAnswers,
           });
         } else {
           summaries.push({
             pointsAwarded: ans.pointsAwarded,
             maxPoints: ans.maxPoints,
             isManuallyGraded: ans.isManuallyGraded,
-            type: qType,
-            hasAcceptedAnswers: hasAccepted,
+            type: meta.type,
+            hasAcceptedAnswers: meta.hasAcceptedAnswers,
           });
         }
       }
@@ -225,22 +189,15 @@ export async function PUT(
     });
 
     return apiSuccess(updatedAttempt);
-  } catch (error) {
-    console.error("Error grading attempt:", error);
-    return apiError("حدث خطأ أثناء حفظ التصحيح", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء حفظ التصحيح" },
+);
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ attemptId: string }> },
-) {
-  const { attemptId } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const DELETE = withAdminGuard<{
+  params: Promise<{ attemptId: string }>;
+}>(
+  async (_request, { params }, session) => {
+    const { attemptId } = await params;
 
     const attempt = await db.quizAttempt.findUnique({
       where: { id: attemptId },
@@ -265,8 +222,6 @@ export async function DELETE(
     });
 
     return apiSuccess({ success: true });
-  } catch (error) {
-    console.error("Error deleting attempt:", error);
-    return apiError("حدث خطأ أثناء حذف المحاولة", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء حذف المحاولة" },
+);

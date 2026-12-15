@@ -1,8 +1,10 @@
+import { getYearsOfExperience } from "@/lib/dateUtils";
 import Image from "next/image";
 import Link from "next/link";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
+  const yearsOfExperience = getYearsOfExperience();
 
   return (
     <footer className="bg-gray-900 text-white">
@@ -25,8 +27,8 @@ export default function Footer() {
               </div>
             </div>
             <p className="text-gray-400 text-sm leading-relaxed">
-              مدرس معتمد من جامعة Cambridge البريطانية بخبرة 26 سنة في تدريس
-              اللغة الإنجليزية للمراحل الإعدادية والثانوية.
+              مدرس معتمد من جامعة Cambridge البريطانية بخبرة {yearsOfExperience}{" "}
+              سنة في تدريس اللغة الإنجليزية للمراحل الإعدادية والثانوية.
             </p>
           </div>
 

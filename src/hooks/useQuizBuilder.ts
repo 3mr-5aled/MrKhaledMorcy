@@ -1,6 +1,7 @@
 "use client";
 
 import { formatForDateTimeInput, toUTC } from "@/lib/dateUtils";
+import { validateQuizSectionsSemantics } from "@/lib/quizAuthoring";
 import type { ParsedQuizImport } from "@/lib/quizJsonImport";
 import showToast from "@/lib/toast";
 import type {
@@ -313,35 +314,13 @@ export function useQuizBuilder(quizId?: string) {
       return;
     }
 
-    for (let sIdx = 0; sIdx < sections.length; sIdx++) {
-      const sec = sections[sIdx];
-      for (let qIdx = 0; qIdx < sec.questions.length; qIdx++) {
-        const q = sec.questions[qIdx];
-        if (!q.prompt.trim()) {
-          setActiveTab("questions");
-          showToast.error(
-            `القسم ${sIdx + 1} - السؤال ${qIdx + 1}: نص السؤال مطلوب`,
-          );
-          return;
-        }
-        if (q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE") {
-          const validOpts = q.options.filter((o) => o.text.trim().length > 0);
-          if (validOpts.length < 2) {
-            setActiveTab("questions");
-            showToast.error(
-              `القسم ${sIdx + 1} - السؤال ${qIdx + 1}: أضف اختيارين على الأقل`,
-            );
-            return;
-          }
-          if (q.correctAnswers.length === 0) {
-            setActiveTab("questions");
-            showToast.error(
-              `القسم ${sIdx + 1} - السؤال ${qIdx + 1}: حدد الإجابة الصحيحة`,
-            );
-            return;
-          }
-        }
-      }
+    const semantic = validateQuizSectionsSemantics(sections, {
+      strict: (effectiveSettings.status ?? "DRAFT") !== "DRAFT",
+    });
+    if (!semantic.valid) {
+      setActiveTab("questions");
+      showToast.error(semantic.errors[0]);
+      return;
     }
 
     setIsSaving(true);

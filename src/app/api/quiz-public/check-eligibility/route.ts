@@ -1,6 +1,7 @@
 import { apiError, apiSuccess, apiValidationError } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
+import { evaluateQuizEligibility } from "@/lib/quizEvaluation";
 import { z } from "zod";
 
 const checkSchema = z.object({
@@ -32,14 +33,6 @@ export async function POST(request: Request) {
       },
     });
 
-    if (!quiz || !quiz.isVisible || quiz.status !== "PUBLISHED") {
-      return apiError("الاختبار غير متاح حالياً", 404);
-    }
-
-    if (quiz.mode !== "NATIVE") {
-      return apiError("هذا الاختبار غير مخصص للنظام التفاعلي", 400);
-    }
-
     const participant = await db.quizParticipant.findUnique({
       where: { phone: normalizedPhone },
       select: {
@@ -48,7 +41,7 @@ export async function POST(request: Request) {
         _count: {
           select: {
             attempts: {
-              where: { quizId: quiz.id },
+              where: { quizId: quiz?.id ?? parsed.data.quizId },
             },
           },
         },
@@ -56,13 +49,15 @@ export async function POST(request: Request) {
     });
 
     const attemptsUsed = participant?._count.attempts ?? 0;
-    const allowed =
-      quiz.maxAttempts === 0 || attemptsUsed < quiz.maxAttempts;
+    const eligibility = evaluateQuizEligibility(quiz, attemptsUsed);
+    if (!eligibility.ok) {
+      return apiError(eligibility.error, eligibility.status);
+    }
 
     return apiSuccess({
-      allowed,
-      attemptsUsed,
-      maxAttempts: quiz.maxAttempts,
+      allowed: eligibility.allowed,
+      attemptsUsed: eligibility.attemptsUsed,
+      maxAttempts: eligibility.maxAttempts,
       normalizedPhone,
       participant: participant
         ? {

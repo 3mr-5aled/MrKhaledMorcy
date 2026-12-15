@@ -1,7 +1,6 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -45,16 +44,9 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (request, { params }, session) => {
+    const { id } = await params;
 
     const body = await request.json();
     const validatedData = lessonSchema.parse(body);
@@ -82,33 +74,14 @@ export async function PUT(
       });
     }
 
-    return NextResponse.json(lesson);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
+    return apiSuccess(lesson);
+  },
+  { errorMessage: "حدث خطأ أثناء تحديث الدرس" },
+);
 
-    console.error("Error updating lesson:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء تحديث الدرس" },
-      { status: 500 },
-    );
-  }
-}
-
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     // Get lesson info before deleting
     const lesson = await db.lesson.findUnique({
@@ -117,7 +90,7 @@ export async function DELETE(
     });
 
     if (!lesson) {
-      return NextResponse.json({ error: "الدرس غير موجود" }, { status: 404 });
+      return apiError("الدرس غير موجود", 404);
     }
 
     await db.lesson.delete({
@@ -133,12 +106,7 @@ export async function DELETE(
       userId: session.user.id,
     });
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting lesson:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء حذف الدرس" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess({ success: true });
+  },
+  { errorMessage: "حدث خطأ أثناء حذف الدرس" },
+);

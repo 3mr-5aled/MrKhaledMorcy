@@ -1,10 +1,7 @@
-import {
-  apiError,
-  getAuthSession,
-  unauthorizedResponse,
-} from "@/lib/apiResponse";
+import { apiError, withAdminGuard } from "@/lib/apiResponse";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { computeQuizAnalytics } from "@/lib/quizEvaluation";
 import { sanitizeSpreadsheetCell } from "@/lib/spreadsheet";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
@@ -15,16 +12,9 @@ const STATUS_LABELS: Record<string, string> = {
   GRADED: "مكتمل التصحيح",
 };
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }) => {
+    const { id } = await params;
 
     const quiz = await db.quiz.findUnique({
       where: { id },
@@ -61,31 +51,16 @@ export async function GET(
       "تاريخ التسليم": formatEgyptDate(a.submittedAt),
     }));
 
-    const questionRows = quiz.questions.map((q, idx) => {
-      const responses = quiz.attempts.flatMap((a) =>
-        a.answers.filter((ans) => ans.questionId === q.id),
-      );
-      const totalResponses = responses.length;
-      const correctCount = responses.filter(
-        (r) =>
-          r.isCorrect === true ||
-          (r.maxPoints > 0 && r.pointsAwarded >= r.maxPoints),
-      ).length;
-      const accuracy =
-        totalResponses > 0
-          ? Math.round((correctCount / totalResponses) * 100)
-          : 0;
-
-      return {
-        "رقم السؤال": idx + 1,
-        "السؤال": sanitizeSpreadsheetCell(q.prompt),
-        "النوع": q.type,
-        "الدرجة": q.points,
-        "عدد الإجابات": totalResponses,
-        "الإجابات الصحيحة": correctCount,
-        "نسبة النجاح %": accuracy,
-      };
-    });
+    const { questionStats } = computeQuizAnalytics(quiz.questions, quiz.attempts);
+    const questionRows = questionStats.map((stat, idx) => ({
+      "رقم السؤال": idx + 1,
+      "السؤال": sanitizeSpreadsheetCell(stat.prompt),
+      "النوع": stat.type,
+      "الدرجة": stat.points,
+      "عدد الإجابات": stat.totalResponses,
+      "الإجابات الصحيحة": stat.correctCount,
+      "نسبة النجاح %": stat.accuracyRate,
+    }));
 
     const wb = XLSX.utils.book_new();
     const wsAttempts = XLSX.utils.json_to_sheet(
@@ -109,8 +84,6 @@ export async function GET(
         "Content-Disposition": `attachment; filename*=UTF-8''${safeFilename}`,
       },
     });
-  } catch (error) {
-    console.error("Error exporting quiz results:", error);
-    return apiError("حدث خطأ أثناء تصدير النتائج", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء تصدير النتائج" },
+);

@@ -1,8 +1,7 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { deleteFile, getFileRecordByPath } from "@/lib/fileUtils";
-import { getServerSession } from "next-auth/next";
+import { deleteMediaAsset } from "@/lib/mediaLifecycle";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -51,16 +50,9 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (request, { params }, session) => {
+    const { id } = await params;
 
     const body = await request.json();
     const validatedData = studentUpdateSchema.parse(body);
@@ -90,33 +82,14 @@ export async function PUT(
       userId: session.user.id,
     });
 
-    return NextResponse.json(student);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
+    return apiSuccess(student);
+  },
+  { errorMessage: "حدث خطأ أثناء تحديث بيانات الطالب" },
+);
 
-    console.error("Error updating student:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء تحديث بيانات الطالب" },
-      { status: 500 },
-    );
-  }
-}
-
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     // Get student info before deleting
     const student = await db.student.findUnique({
@@ -125,39 +98,15 @@ export async function DELETE(
     });
 
     if (!student) {
-      return NextResponse.json({ error: "الطالب غير موجود" }, { status: 404 });
+      return apiError("الطالب غير موجود", 404);
     }
 
-    // Version and delete student image if it exists
+    // Version and delete student image (and derived thumbnail) if it exists
     if (student.image) {
-      const fileRecord = await getFileRecordByPath(student.image);
-      if (fileRecord) {
-        await deleteFile(student.image, {
-          fileId: fileRecord.id,
-          userId: session.user.id,
-          changeReason: "Student deleted",
-        });
-      } else {
-        // No file record, delete without versioning
-        await deleteFile(student.image);
-      }
-
-      // Also delete thumbnail if it exists
-      const thumbPath = student.image.replace(
-        /\.(webp|jpg|jpeg|png|gif)$/,
-        "-thumb.$1",
-      );
-      const thumbRecord = await getFileRecordByPath(thumbPath);
-      if (thumbRecord) {
-        await deleteFile(thumbPath, {
-          fileId: thumbRecord.id,
-          userId: session.user.id,
-          changeReason: "Student deleted",
-        });
-      } else {
-        // Try to delete thumbnail even without record
-        await deleteFile(thumbPath);
-      }
+      await deleteMediaAsset(student.image, {
+        userId: session.user.id,
+        changeReason: "Student deleted",
+      });
     }
 
     await db.student.delete({
@@ -173,12 +122,7 @@ export async function DELETE(
       userId: session.user.id,
     });
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting student:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء حذف الطالب" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess({ success: true });
+  },
+  { errorMessage: "حدث خطأ أثناء حذف الطالب" },
+);

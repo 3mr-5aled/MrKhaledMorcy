@@ -1,7 +1,6 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import { apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -89,13 +88,8 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
-
+export const POST = withAdminGuard(
+  async (request, _ctx, session) => {
     const body = await request.json();
     const validatedData = studentSchema.parse(body);
 
@@ -123,19 +117,7 @@ export async function POST(request: Request) {
       userId: session.user.id,
     });
 
-    return NextResponse.json(student, { status: 201 });
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
-
-    console.error("Error creating student:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء إضافة الطالب" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess(student, 201);
+  },
+  { errorMessage: "حدث خطأ أثناء إضافة الطالب" },
+);

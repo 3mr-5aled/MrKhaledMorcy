@@ -1,27 +1,11 @@
-import { authOptions } from "@/lib/auth";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { getSessionAnalytics, getLiveSessionStatus } from "@/lib/sessions";
-import { getServerSession } from "next-auth/next";
-import { NextResponse } from "next/server";
 
-type AuthSession = {
-  user?: {
-    id?: string;
-  };
-} | null;
-
-export async function GET(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-
-  try {
-    const session = (await getServerSession(authOptions)) as AuthSession;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }) => {
+    const { id } = await params;
 
     const liveSession = await db.liveSession.findUnique({
       where: { id },
@@ -37,16 +21,13 @@ export async function GET(
     });
 
     if (!liveSession) {
-      return NextResponse.json(
-        { error: "الحصة المباشرة غير موجودة" },
-        { status: 404 },
-      );
+      return apiError("الحصة المباشرة غير موجودة", 404);
     }
 
     const redeemed = liveSession.codes.filter((code) => code.isRedeemed).length;
     const analytics = getSessionAnalytics(liveSession.codes.length, redeemed);
 
-    return NextResponse.json({
+    return apiSuccess({
       session: {
         title: liveSession.title,
         description: liveSession.description,
@@ -68,11 +49,6 @@ export async function GET(
           : "",
       })),
     });
-  } catch (error) {
-    console.error("Error exporting session:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء تصدير بيانات الحصة" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء تصدير بيانات الحصة" },
+);

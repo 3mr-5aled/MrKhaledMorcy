@@ -1,6 +1,6 @@
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
-import { apiError, apiSuccess, apiValidationError, getAuthSession, unauthorizedResponse } from "@/lib/apiResponse";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { z } from "zod";
 
 const gradeSchema = z.object({
@@ -38,13 +38,8 @@ export async function GET() {
 }
 
 // POST create new grade
-export async function POST(request: Request) {
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
-
+export const POST = withAdminGuard(
+  async (request, _ctx, session) => {
     const body = await request.json();
     const validatedData = gradeSchema.parse(body);
 
@@ -68,12 +63,6 @@ export async function POST(request: Request) {
     });
 
     return apiSuccess(grade, 201);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return apiValidationError(error.issues);
-    }
-
-    console.error("Error creating grade:", error);
-    return apiError("حدث خطأ أثناء إنشاء المرحلة الدراسية");
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء إنشاء المرحلة الدراسية" },
+);

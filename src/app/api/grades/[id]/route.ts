@@ -1,7 +1,6 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -54,16 +53,9 @@ export async function GET(
 }
 
 // PUT update grade
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (request, { params }, session) => {
+    const { id } = await params;
 
     const body = await request.json();
     const validatedData = gradeSchema.parse(body);
@@ -90,34 +82,15 @@ export async function PUT(
       });
     }
 
-    return NextResponse.json(grade);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
-
-    console.error("Error updating grade:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء تحديث المرحلة الدراسية" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess(grade);
+  },
+  { errorMessage: "حدث خطأ أثناء تحديث المرحلة الدراسية" },
+);
 
 // DELETE grade
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     // Get grade info before deleting
     const grade = await db.grade.findUnique({
@@ -126,10 +99,7 @@ export async function DELETE(
     });
 
     if (!grade) {
-      return NextResponse.json(
-        { error: "المرحلة الدراسية غير موجودة" },
-        { status: 404 },
-      );
+      return apiError("المرحلة الدراسية غير موجودة", 404);
     }
 
     await db.grade.delete({
@@ -145,12 +115,7 @@ export async function DELETE(
       userId: session.user.id,
     });
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting grade:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء حذف المرحلة الدراسية" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess({ success: true });
+  },
+  { errorMessage: "حدث خطأ أثناء حذف المرحلة الدراسية" },
+);

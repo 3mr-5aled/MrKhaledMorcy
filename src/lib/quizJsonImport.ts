@@ -1,3 +1,4 @@
+import { validateQuizSectionsSemantics } from "@/lib/quizAuthoring";
 import type { QuizOption, QuizSectionDTO, QuestionType } from "@/types/quiz";
 import { z } from "zod";
 
@@ -183,7 +184,6 @@ export function parseQuizJsonImport(
           },
         ];
 
-  const semanticErrors: string[] = [];
   let questionCount = 0;
   let totalPoints = 0;
   let needsImageCount = 0;
@@ -200,27 +200,6 @@ export function parseQuizJsonImport(
         q.correctAnswers,
         options,
       );
-
-      if (
-        (q.type === "SINGLE_CHOICE" || q.type === "MULTIPLE_CHOICE") &&
-        options.length < 2
-      ) {
-        semanticErrors.push(
-          `القسم ${sIdx + 1} - السؤال ${qIdx + 1}: أسئلة الاختيار تتطلب اختيارين على الأقل.`,
-        );
-      }
-
-      if (q.type === "SINGLE_CHOICE" && correctAnswers.length !== 1) {
-        semanticErrors.push(
-          `القسم ${sIdx + 1} - السؤال ${qIdx + 1}: سؤال الاختيار الواحد يجب أن يطابق إجابة صحيحة واحدة.`,
-        );
-      }
-
-      if (q.type === "MULTIPLE_CHOICE" && correctAnswers.length < 1) {
-        semanticErrors.push(
-          `القسم ${sIdx + 1} - السؤال ${qIdx + 1}: سؤال الاختيار المتعدد يجب أن يحتوي على إجابة صحيحة واحدة على الأقل.`,
-        );
-      }
 
       questionCount += 1;
       totalPoints += q.points;
@@ -255,8 +234,9 @@ export function parseQuizJsonImport(
     };
   });
 
-  if (semanticErrors.length > 0) {
-    return { success: false, errors: semanticErrors };
+  const semantic = validateQuizSectionsSemantics(sections, { strict: true });
+  if (!semantic.valid) {
+    return { success: false, errors: semantic.errors };
   }
 
   return {

@@ -1,5 +1,6 @@
 import { ConditionalLayout } from "@/components/ConditionalLayout";
 import { Providers } from "@/components/Providers";
+import { getYearsOfExperience } from "@/lib/dateUtils";
 import type { Metadata } from "next";
 import { Cairo } from "next/font/google";
 import "./globals.css";
@@ -18,11 +19,12 @@ const getBaseUrl = () => {
   return "http://localhost:3000";
 };
 
+const yearsOfExperience = getYearsOfExperience();
+
 export const metadata: Metadata = {
   metadataBase: new URL(getBaseUrl()),
   title: "مستر خالد مرسي | مدرس لغة إنجليزية معتمد من Cambridge",
-  description:
-    "مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة 26 سنة في تدريس اللغة الإنجليزية. حصص لايف، مسجلة، واوفلاين.",
+  description: `مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة ${yearsOfExperience} سنة في تدريس اللغة الإنجليزية. حصص لايف، مسجلة، واوفلاين.`,
   keywords: [
     "مستر خالد مرسي",
     "تعليم انجليزي",
@@ -39,8 +41,7 @@ export const metadata: Metadata = {
   },
   openGraph: {
     title: "مستر خالد مرسي | مدرس لغة إنجليزية معتمد من Cambridge",
-    description:
-      "مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة 26 سنة في تدريس اللغة الإنجليزية.",
+    description: `مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة ${yearsOfExperience} سنة في تدريس اللغة الإنجليزية.`,
     locale: "ar_EG",
     type: "website",
     url: process.env.NEXTAUTH_URL || "http://localhost:3000",
@@ -56,8 +57,7 @@ export const metadata: Metadata = {
   twitter: {
     card: "summary_large_image",
     title: "مستر خالد مرسي | مدرس لغة إنجليزية معتمد من Cambridge",
-    description:
-      "مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة 26 سنة في تدريس اللغة الإنجليزية.",
+    description: `مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة ${yearsOfExperience} سنة في تدريس اللغة الإنجليزية.`,
     images: [
       `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/images/og-banner.jpg`,
     ],

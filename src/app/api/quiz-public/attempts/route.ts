@@ -2,10 +2,12 @@ import { apiError, apiSuccess, apiValidationError } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
 import {
+  evaluateQuizEligibility,
   gradeQuestionAnswer,
+  projectPublicAttemptResult,
   recalculateAttemptTotals,
-} from "@/lib/quizGrading";
-import type { QuestionType, QuizOption } from "@/types/quiz";
+} from "@/lib/quizEvaluation";
+import type { QuestionType } from "@/types/quiz";
 import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
@@ -60,12 +62,12 @@ export async function POST(request: Request) {
       },
     });
 
-    if (!quiz || !quiz.isVisible || quiz.status !== "PUBLISHED") {
-      return apiError("الاختبار غير متاح حالياً", 404);
-    }
-
-    if (quiz.mode !== "NATIVE") {
-      return apiError("هذا الاختبار غير مخصص للتسليم هنا", 400);
+    const eligibility = evaluateQuizEligibility(quiz, 0);
+    if (!eligibility.ok || !quiz) {
+      return apiError(
+        eligibility.ok ? "الاختبار غير متاح حالياً" : eligibility.error,
+        eligibility.ok ? 404 : eligibility.status,
+      );
     }
 
     const answerInputMap = new Map(
@@ -222,76 +224,24 @@ export async function POST(request: Request) {
     }
 
     const { attempt, gradedRows } = result;
-    const visibility = quiz.resultVisibility;
-
-    if (visibility === "AFTER_MANUAL_RELEASE") {
-      return apiSuccess(
-        {
-          attemptId: attempt.id,
-          quizId: quiz.id,
-          quizTitle: quiz.title,
-          attemptNumber: attempt.attemptNumber,
-          submittedAt: attempt.submittedAt.toISOString(),
-          timeSpentSeconds: attempt.timeSpentSeconds,
-          resultVisibility: visibility,
-          gradingStatus: attempt.gradingStatus,
-        },
-        201,
-      );
-    }
-
-    const includeAnswers = visibility === "IMMEDIATE_WITH_ANSWERS";
-    const answerByQuestionId = new Map(
-      attempt.answers.map((ans) => [ans.questionId, ans]),
+    const questionById = new Map(
+      gradedRows.map((row) => [row.question.id, row.question]),
     );
 
-    const reviewAnswers = includeAnswers
-      ? gradedRows.flatMap((row) => {
-          const ans = answerByQuestionId.get(row.question.id);
-          if (!ans) return [];
-          const q = row.question;
-          return [
-            {
-              id: ans.id,
-              questionId: ans.questionId,
-              prompt: q.prompt,
-              type: q.type as QuestionType,
-              imageUrl: q.imageUrl ?? null,
-              options: (q.options as unknown as QuizOption[]) ?? [],
-              selectedOptions: ans.selectedOptions,
-              textAnswer: ans.textAnswer,
-              isCorrect: ans.isCorrect,
-              pointsAwarded: ans.pointsAwarded,
-              maxPoints: ans.maxPoints,
-              isManuallyGraded: ans.isManuallyGraded,
-              feedback: ans.feedback,
-              correctAnswers: q.correctAnswers ?? [],
-              explanation: q.explanation ?? null,
-            },
-          ];
-        })
-      : undefined;
-
-    return apiSuccess(
-      {
-        attemptId: attempt.id,
-        quizId: quiz.id,
-        quizTitle: quiz.title,
-        attemptNumber: attempt.attemptNumber,
-        submittedAt: attempt.submittedAt.toISOString(),
-        timeSpentSeconds: attempt.timeSpentSeconds,
-        resultVisibility: visibility,
-        gradingStatus: attempt.gradingStatus,
-        autoScore: attempt.autoScore,
-        manualScore: attempt.manualScore,
-        totalScore: attempt.totalScore,
-        maxScore: attempt.maxScore,
-        percentage: attempt.percentage,
-        teacherFeedback: attempt.teacherFeedback,
-        ...(reviewAnswers && { answers: reviewAnswers }),
+    const dto = projectPublicAttemptResult({
+      quiz,
+      attempt: {
+        ...attempt,
+        answers: attempt.answers.map((ans) => ({
+          ...ans,
+          question: ans.questionId
+            ? (questionById.get(ans.questionId) ?? null)
+            : null,
+        })),
       },
-      201,
-    );
+    });
+
+    return apiSuccess(dto, 201);
   } catch (error) {
     console.error("Error submitting quiz attempt:", error);
     return apiError("حدث خطأ أثناء تسليم الاختبار", 500);

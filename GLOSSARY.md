@@ -35,3 +35,23 @@ _Avoid_: Score Status, Review State
 **Result Visibility**:
 The teacher-configured rule controlling whether a **Quiz Participant** sees scores and model answers immediately, scores only, or nothing until manual release.
 _Avoid_: Privacy Mode, Answer Lock
+
+**Study Answer**:
+A teacher-published solution resource (PDF, image gallery, YouTube video, or external link) organized by **Curriculum Placement**.
+_Avoid_: Attempt Answer, Submission
+
+**Curriculum Placement**:
+The canonical location of a **Study Answer** or **Quiz** within the `Grade -> Unit -> Lesson` hierarchy.
+_Avoid_: Category Path, Folder
+
+**Live Session**:
+A scheduled online lesson or revision with an external meeting link that opens 20 minutes before start time and closes when its duration ends.
+_Avoid_: Meeting, Stream
+
+**Session Code**:
+A single-student access code tied to a **Live Session** that records attendance once and allows re-entry until the session finishes.
+_Avoid_: Ticket, Voucher, Token
+
+**Media Asset**:
+A teacher-uploaded image or PDF belonging to a **Study Answer**, **Honor Roll Student**, or **Quiz**, tracked with optional thumbnail and version history.
+_Avoid_: Blob, Upload Row

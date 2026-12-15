@@ -1,4 +1,6 @@
-const credentials = [
+import { getYearsOfExperience } from "@/lib/dateUtils";
+
+const getCredentials = (yearsOfExperience: number) => [
   {
     icon: (
       <svg
@@ -15,7 +17,7 @@ const credentials = [
         />
       </svg>
     ),
-    title: "خبرة 26 سنة",
+    title: `خبرة ${yearsOfExperience} سنة`,
     description: "تدريس بالمدارس الحكومية والخاصة والجامعات الخاصة",
     color: "#1B9AAA",
   },
@@ -114,6 +116,8 @@ const credentials = [
 ];
 
 export default function About() {
+  const credentials = getCredentials(getYearsOfExperience());
+
   return (
     <section id="about" className="section-padding bg-gray-50">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

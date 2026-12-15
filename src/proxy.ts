@@ -1,4 +1,3 @@
-// @ts-ignore - next-auth/jwt types issue in build
 import { getToken } from "next-auth/jwt";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
@@ -23,9 +22,12 @@ export async function proxy(request: NextRequest) {
 
   if (isAdminRoute || isApiAdminRoute) {
     if (!token) {
-      const url = new URL("/gatekeeper", request.url);
-      url.searchParams.set("callbackUrl", encodeURI(request.url));
-      return NextResponse.redirect(url);
+      if (isAdminRoute) {
+        const url = new URL("/gatekeeper", request.url);
+        url.searchParams.set("callbackUrl", encodeURI(request.url));
+        return NextResponse.redirect(url);
+      }
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
     // SECURITY: Check if user has ADMIN role

@@ -8,6 +8,13 @@ import { formatInTimeZone, fromZonedTime, toZonedTime } from "date-fns-tz";
 import { ar } from "date-fns/locale";
 
 export const EGYPT_TZ = "Africa/Cairo";
+export const TEACHER_GRADUATION_YEAR = 1999;
+
+/** Returns years of experience since graduation (1999) in Egypt timezone. */
+export function getYearsOfExperience(now: Date = new Date()): number {
+  const currentYear = toZonedTime(now, EGYPT_TZ).getFullYear();
+  return Math.max(0, currentYear - TEACHER_GRADUATION_YEAR);
+}
 
 /**
  * Convert UTC date to Egypt timezone
@@ -81,26 +88,6 @@ export function getTimeRemaining(date: Date | string | null): string {
   }
 
   return "خلال " + formatDistanceToNow(dateObj, { locale: ar });
-}
-
-/**
- * Calculate status based on publishAt date and current status
- */
-export function calculateStatus(
-  publishAt: Date | string | null,
-  currentStatus?: string,
-): "DRAFT" | "SCHEDULED" | "PUBLISHED" {
-  if (!publishAt) return "DRAFT";
-
-  const dateObj =
-    typeof publishAt === "string" ? new Date(publishAt) : publishAt;
-  const now = new Date();
-
-  if (dateObj <= now) {
-    return "PUBLISHED";
-  }
-
-  return "SCHEDULED";
 }
 
 /**

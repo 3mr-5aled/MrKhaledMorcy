@@ -444,6 +444,7 @@ enum FileType {
 enum FileUsage {
   ANSWER
   STUDENT
+  QUIZ
   OTHER
 }
 

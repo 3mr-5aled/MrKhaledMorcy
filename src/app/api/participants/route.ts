@@ -1,20 +1,10 @@
-import {
-  apiError,
-  apiSuccess,
-  getAuthSession,
-  unauthorizedResponse,
-} from "@/lib/apiResponse";
+import { apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
 import type { Prisma } from "@prisma/client";
 
-export async function GET(request: Request) {
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
-
+export const GET = withAdminGuard(
+  async (request) => {
     const { searchParams } = new URL(request.url);
     const search = searchParams.get("search")?.trim() || "";
     const gradeId = searchParams.get("gradeId") || "";
@@ -106,8 +96,6 @@ export async function GET(request: Request) {
     });
 
     return apiSuccess(items);
-  } catch (error) {
-    console.error("Error fetching participants:", error);
-    return apiError("حدث خطأ أثناء جلب بيانات الطلاب", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء جلب بيانات الطلاب" },
+);

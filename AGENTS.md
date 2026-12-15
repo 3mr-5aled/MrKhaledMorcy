@@ -8,8 +8,9 @@ Stack: Next.js 16 (App Router, `output: "standalone"`), React 19, TypeScript, Ta
 
 ## Commands & Verification
 
-No automated test suite is configured. Verify every code change with:
+Verify every code change with:
 
+- `npm test` (Vitest interface tests for deepened modules)
 - `npm run lint`
 - `npx tsc --noEmit`
 - `npm run build` (required when modifying `next.config.ts`, routes, `serverExternalPackages`, or `prisma/schema.prisma`)
@@ -22,10 +23,10 @@ Check `package.json` for scripts. Note that `prisma:migrate`, `prisma:studio`, a
 - **Auth & roles (`src/lib/auth.ts`)**: Admin login lives at `/gatekeeper` (`pages.signIn`). Roles are `ADMIN` and `SUPER_ADMIN`. `/api/register` returns `403` unless `ALLOW_REGISTRATION="true"`.
 - **Layout chrome (`src/components/ConditionalLayout.tsx`)**: Public `Header`, `Footer`, and `FloatingWhatsApp` are hidden on `/admin/*`, `/gatekeeper/*`, `/quizzes/[id]`, and `/maintenance`.
 - **API handlers (`src/app/api/`)**: Use `db` from `src/lib/db.ts`, response/auth helpers from `src/lib/apiResponse.ts` (`apiSuccess`, `apiError`, `apiValidationError`, `getAuthSession`, `unauthorizedResponse`), `zod` validation with Arabic error messages, and `logActivity` from `src/lib/activity.ts` for admin mutations.
-- **Timezones (`src/lib/dateUtils.ts`)**: Store all timestamps in UTC in PostgreSQL; convert and format in Egypt time (`Africa/Cairo`) via `toUTC`, `toEgyptTime`, `formatEgyptDate`, `formatForDateTimeInput`, and `calculateStatus`.
+- **Timezones & Publishing (`src/lib/dateUtils.ts`, `src/lib/contentPublishing.ts`)**: Store all timestamps in UTC in PostgreSQL; convert and format in Egypt time (`Africa/Cairo`) via `toUTC`, `toEgyptTime`, `formatEgyptDate`, and `formatForDateTimeInput`, while `src/lib/contentPublishing.ts` owns publish state transitions and `Lesson -> Unit -> Grade` placement.
 - **Scheduled cron jobs (`netlify.toml`, `src/app/api/cron/`)**: `publish-answers` and `publish-quizzes` run every 10 minutes; `cleanup-files` runs daily at 02:00 UTC. Every cron route validates `Authorization: Bearer ${CRON_SECRET}`.
 - **Live sessions (`src/lib/sessions.ts`, `src/app/api/sessions/redeem/route.ts`)**: Session links open 20 minutes before `sessionDateTime` (`Upcoming` → `Live` → `Finished`). Re-submitting an already-redeemed code succeeds while `Upcoming` or `Live` (recording attendance once) and returns `409` once `Finished`; `/sessions?code=<CODE>` auto-submits on load.
-- **Storage & uploads**: Production runs on Netlify's read-only filesystem. `/api/students/upload` routes to Supabase Storage (`uploads` public bucket via `src/lib/supabase.ts` and `SUPABASE_SERVICE_ROLE_KEY`) in production/serverless environments and `public/` in local dev. `/api/upload` and `src/lib/fileUtils.ts` (versioned backups in `.versions/`, retaining the last 5 versions) currently write to `public/` — account for Netlify's read-only filesystem when modifying upload or file-manager routes.
+- **Storage & uploads (`src/lib/mediaLifecycle.ts`, ADR-0003)**: Production runs on a read-only serverless filesystem. All Study Answer, Honor Roll Student, and Quiz uploads, `.versions/` retention (last 5 versions), restore, orphan scans (`FileUsage.ANSWER`, `STUDENT`, `QUIZ`), and scheduled cleanup flow through `src/lib/mediaLifecycle.ts` across a two-adapter storage seam (`Local Disk` in dev, `Supabase Storage` `uploads` bucket via `src/lib/supabase.ts` in production).
 - **Prisma enum compatibility (`prisma/schema.prisma`)**: Keep `AnswerType.DRIVE` in the PostgreSQL enum for legacy compatibility; use `EXTERNAL_LINK` for all new external-link answers.
 
 ## UI & Admin Panel Patterns

@@ -199,6 +199,7 @@ export default function FileManagerPage() {
             <option value="">الكل</option>
             <option value="ANSWER">إجابات</option>
             <option value="STUDENT">طلاب</option>
+            <option value="QUIZ">اختبارات</option>
             <option value="OTHER">أخرى</option>
           </select>
         </div>
@@ -379,14 +380,18 @@ export default function FileManagerPage() {
                               ? "bg-[#06D6A0]/10 text-[#059669]"
                               : file.usedIn === "STUDENT"
                                 ? "bg-purple-50 text-purple-600 border border-purple-100"
-                                : "bg-gray-100 text-gray-800"
+                                : file.usedIn === "QUIZ"
+                                  ? "bg-[#1B9AAA]/10 text-[#1B9AAA]"
+                                  : "bg-gray-100 text-gray-800"
                           }`}
                         >
                           {file.usedIn === "ANSWER"
                             ? "إجابة"
                             : file.usedIn === "STUDENT"
                               ? "طالب"
-                              : "أخرى"}
+                              : file.usedIn === "QUIZ"
+                                ? "اختبار"
+                                : "أخرى"}
                         </span>
                         </td>
                         <td className="p-4">

@@ -4,89 +4,25 @@ import {
   apiSuccess,
   apiValidationError,
   getAuthSession,
-  unauthorizedResponse,
+  isAdminSession,
+  withAdminGuard,
 } from "@/lib/apiResponse";
-import { calculateStatus, formatEgyptDate, toUTC } from "@/lib/dateUtils";
+import {
+  resolveCurriculumPlacement,
+  resolveUpdatePublishState,
+} from "@/lib/contentPublishing";
+import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
-import type { Prisma } from "@prisma/client";
-import { z } from "zod";
-
-const optionSchema = z.object({
-  id: z.string().min(1),
-  text: z.string().min(1, "نص الاختيار مطلوب"),
-  imageUrl: z.string().optional().nullable(),
-});
-
-const questionSchema = z.object({
-  id: z.string().optional(),
-  type: z.enum(["SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "ESSAY"]),
-  prompt: z.string().min(1, "نص السؤال مطلوب"),
-  imageUrl: z.string().optional().nullable(),
-  needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
-  points: z.number().min(0).default(1),
-  options: z.array(optionSchema).optional().default([]),
-  correctAnswers: z.array(z.string()).optional().default([]),
-  explanation: z.string().optional().nullable(),
-  isRequired: z.boolean().optional().default(true),
-  order: z.number().int().min(0).default(0),
-});
-
-const sectionSchema = z.object({
-  id: z.string().optional(),
-  title: z.string().optional().nullable(),
-  description: z.string().optional().nullable(),
-  passageText: z.string().optional().nullable(),
-  passageImage: z.string().optional().nullable(),
-  needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
-  order: z.number().int().min(0).default(0),
-  questions: z.array(questionSchema).default([]),
-});
-
-const updateQuizSchema = z.object({
-  title: z.string().min(1).optional(),
-  description: z.string().optional().nullable(),
-  mode: z.enum(["NATIVE", "GOOGLE_FORM"]).optional(),
-  googleFormUrl: z.string().optional().nullable(),
-  lessonId: z.string().optional().nullable(),
-  unitId: z.string().optional().nullable(),
-  gradeId: z.string().optional().nullable(),
-  categoryType: z.enum(["LESSON", "UNIT_EXERCISE", "EXAM", "OTHER"]).optional(),
-  customTitle: z.string().optional().nullable(),
-  order: z.number().int().min(0).optional(),
-  duration: z.number().int().min(1).optional().nullable(),
-  resultVisibility: z
-    .enum([
-      "IMMEDIATE_WITH_ANSWERS",
-      "IMMEDIATE_SCORE_ONLY",
-      "AFTER_MANUAL_RELEASE",
-    ])
-    .optional(),
-  maxAttempts: z.number().int().min(0).optional(),
-  shuffleQuestions: z.boolean().optional(),
-  shuffleOptions: z.boolean().optional(),
-  publishAt: z.string().datetime().optional().nullable(),
-  status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED"]).optional(),
-  isVisible: z.boolean().optional(),
-  sections: z.array(sectionSchema).optional(),
-});
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
-function arraysEqual(a: string[], b: string[]): boolean {
-  if (a.length !== b.length) return false;
-  const sortedA = [...a].sort();
-  const sortedB = [...b].sort();
-  return sortedA.every((val, i) => val === sortedB[i]);
-}
+import {
+  calculateQuizTotalPoints,
+  isHttpUrl,
+  syncQuizSectionsGraph,
+  updateQuizSchema,
+  validateExistingQuizForPublish,
+  validateQuizSectionsSemantics,
+  type QuizGraphTx,
+} from "@/lib/quizAuthoring";
+import { sanitizeQuizForCaller } from "@/lib/quizEvaluation";
 
 export async function GET(
   _request: Request,
@@ -95,7 +31,7 @@ export async function GET(
   const { id } = await params;
   try {
     const session = await getAuthSession();
-    const isAdmin = !!session?.user?.id;
+    const isAdmin = isAdminSession(session);
 
     const quiz = await db.quiz.findUnique({
       where: { id },
@@ -140,63 +76,16 @@ export async function GET(
       return apiError("الاختبار غير متاح حالياً", 404);
     }
 
-    if (isAdmin) {
-      const adminSections = quiz.sections.map((sec) => ({
-        ...sec,
-        questions: sec.questions.map((q) => ({
-          ...q,
-          maxSelections:
-            q.type === "MULTIPLE_CHOICE"
-              ? Math.max(1, q.correctAnswers.length)
-              : 1,
-        })),
-      }));
-      return apiSuccess({
-        ...quiz,
-        sections: adminSections,
-      });
-    }
-
-    // SECURITY: Strip answer keys and explanations for non-admin callers
-    const sanitizedSections = quiz.sections.map((sec) => ({
-      ...sec,
-      questions: sec.questions.map((q) => ({
-        id: q.id,
-        sectionId: q.sectionId,
-        type: q.type,
-        prompt: q.prompt,
-        imageUrl: q.imageUrl,
-        points: q.points,
-        options: q.options,
-        isRequired: q.isRequired,
-        order: q.order,
-        maxSelections:
-          q.type === "MULTIPLE_CHOICE"
-            ? Math.max(1, q.correctAnswers.length)
-            : 1,
-      })),
-    }));
-
-    return apiSuccess({
-      ...quiz,
-      sections: sanitizedSections,
-    });
+    return apiSuccess(sanitizeQuizForCaller(quiz, isAdmin));
   } catch (error) {
     console.error("Error fetching quiz:", error);
     return apiError("حدث خطأ أثناء جلب الاختبار", 500);
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (request, { params }, session) => {
+    const { id } = await params;
 
     const body = await request.json();
     const parsed = updateQuizSchema.safeParse(body);
@@ -229,70 +118,48 @@ export async function PUT(
       return apiError("يجب إدخال رابط Google Form صالح", 400);
     }
 
-    let unitId = validatedData.unitId;
-    let gradeId = validatedData.gradeId;
+    const placement = await resolveCurriculumPlacement(
+      {
+        lessonId: validatedData.lessonId,
+        unitId: validatedData.unitId,
+        gradeId: validatedData.gradeId,
+      },
+      {
+        lessonId: oldQuiz.lessonId,
+        unitId: oldQuiz.unitId,
+        gradeId: oldQuiz.gradeId,
+      },
+    );
 
-    if (validatedData.lessonId !== undefined) {
-      if (validatedData.lessonId) {
-        const lesson = await db.lesson.findUnique({
-          where: { id: validatedData.lessonId },
-          include: { unit: true },
+    const publish = resolveUpdatePublishState({
+      current: { status: oldQuiz.status, publishAt: oldQuiz.publishAt },
+      next: {
+        status: validatedData.status,
+        publishAt: validatedData.publishAt,
+      },
+    });
+
+    if (effectiveMode === "NATIVE") {
+      if (validatedData.sections !== undefined) {
+        const semantic = validateQuizSectionsSemantics(validatedData.sections, {
+          strict: publish.status !== "DRAFT",
         });
-        if (lesson) {
-          unitId = lesson.unitId;
-          gradeId = lesson.unit.gradeId;
+        if (!semantic.valid) {
+          return apiError(semantic.errors[0], 400);
         }
-      } else {
-        unitId =
-          validatedData.unitId !== undefined
-            ? validatedData.unitId
-            : oldQuiz.unitId;
-        gradeId =
-          validatedData.gradeId !== undefined
-            ? validatedData.gradeId
-            : oldQuiz.gradeId;
+      } else if (publish.status !== "DRAFT") {
+        const semantic = validateExistingQuizForPublish(oldQuiz.questions);
+        if (!semantic.valid) {
+          return apiError(semantic.errors[0], 400);
+        }
       }
-    } else if (unitId) {
-      const unit = await db.unit.findUnique({ where: { id: unitId } });
-      if (unit) {
-        gradeId = unit.gradeId;
-      }
-    }
-
-    const publishAtUTC =
-      validatedData.publishAt !== undefined
-        ? validatedData.publishAt
-          ? toUTC(validatedData.publishAt)
-          : null
-        : undefined;
-
-    let newStatus = validatedData.status;
-    let activityAction: "UPDATE" | "RESCHEDULE" = "UPDATE";
-
-    if (publishAtUTC !== undefined && oldQuiz.status === "PUBLISHED") {
-      const oldPublishAt = oldQuiz.publishAt?.toISOString();
-      const newPublishAt = publishAtUTC?.toISOString();
-      if (oldPublishAt !== newPublishAt) {
-        newStatus = "SCHEDULED";
-        activityAction = "RESCHEDULE";
-      }
-    }
-
-    if (!newStatus && publishAtUTC !== undefined) {
-      newStatus = calculateStatus(publishAtUTC);
     }
 
     let needsRegrade = false;
-    const oldQuestionMap = new Map(oldQuiz.questions.map((q) => [q.id, q]));
 
     const computedTotalPoints =
       validatedData.sections !== undefined
-        ? validatedData.sections.reduce(
-            (sum, sec) =>
-              sum +
-              sec.questions.reduce((qSum, q) => qSum + (q.points || 0), 0),
-            0,
-          )
+        ? calculateQuizTotalPoints(validatedData.sections)
         : undefined;
 
     const { sections: sectionsPayload, ...scalarFields } = validatedData;
@@ -303,10 +170,11 @@ export async function PUT(
           where: { id },
           data: {
             ...scalarFields,
-            ...(unitId !== undefined && { unitId }),
-            ...(gradeId !== undefined && { gradeId }),
-            ...(publishAtUTC !== undefined && { publishAt: publishAtUTC }),
-            ...(newStatus && { status: newStatus }),
+            lessonId: placement.lessonId,
+            unitId: placement.unitId,
+            gradeId: placement.gradeId,
+            publishAt: publish.publishAt,
+            status: publish.status,
             ...(computedTotalPoints !== undefined && {
               totalPoints: computedTotalPoints,
             }),
@@ -314,127 +182,13 @@ export async function PUT(
         });
 
         if (sectionsPayload !== undefined) {
-          const existingSections = await tx.quizSection.findMany({
-            where: { quizId: id },
-            select: { id: true },
-          });
-          const incomingSectionIds = new Set(
-            sectionsPayload.map((s) => s.id).filter(Boolean) as string[],
+          const syncResult = await syncQuizSectionsGraph(
+            tx as unknown as QuizGraphTx,
+            id,
+            oldQuiz,
+            sectionsPayload,
           );
-          const sectionsToDelete = existingSections
-            .map((s) => s.id)
-            .filter((secId) => !incomingSectionIds.has(secId));
-
-          const incomingQuestionIds = new Set(
-            sectionsPayload
-              .flatMap((s) => s.questions.map((q) => q.id))
-              .filter(Boolean) as string[],
-          );
-          const questionsToDelete = oldQuiz.questions
-            .map((q) => q.id)
-            .filter((qId) => !incomingQuestionIds.has(qId));
-
-          for (let sIdx = 0; sIdx < sectionsPayload.length; sIdx++) {
-            const sec = sectionsPayload[sIdx];
-            let targetSectionId = sec.id;
-
-            const existingSectionExists =
-              targetSectionId &&
-              existingSections.some((s) => s.id === targetSectionId);
-
-            if (existingSectionExists && targetSectionId) {
-              await tx.quizSection.update({
-                where: { id: targetSectionId },
-                data: {
-                  title: sec.title || null,
-                  description: sec.description || null,
-                  passageText: sec.passageText || null,
-                  passageImage: sec.passageImage || null,
-                  needsImage: sec.needsImage,
-                  imageHint: sec.imageHint || null,
-                  order: sIdx,
-                },
-              });
-            } else {
-              const createdSec = await tx.quizSection.create({
-                data: {
-                  quizId: id,
-                  title: sec.title || null,
-                  description: sec.description || null,
-                  passageText: sec.passageText || null,
-                  passageImage: sec.passageImage || null,
-                  needsImage: sec.needsImage,
-                  imageHint: sec.imageHint || null,
-                  order: sIdx,
-                },
-              });
-              targetSectionId = createdSec.id;
-            }
-
-            for (let qIdx = 0; qIdx < sec.questions.length; qIdx++) {
-              const q = sec.questions[qIdx];
-              const prevQ = q.id ? oldQuestionMap.get(q.id) : undefined;
-
-              if (prevQ) {
-                if (
-                  oldQuiz._count.attempts > 0 &&
-                  (prevQ.points !== q.points ||
-                    prevQ.type !== q.type ||
-                    !arraysEqual(prevQ.correctAnswers, q.correctAnswers))
-                ) {
-                  needsRegrade = true;
-                }
-
-                await tx.quizQuestion.update({
-                  where: { id: prevQ.id },
-                  data: {
-                    sectionId: targetSectionId!,
-                    type: q.type,
-                    prompt: q.prompt,
-                    imageUrl: q.imageUrl || null,
-                    needsImage: q.needsImage,
-                    imageHint: q.imageHint || null,
-                    points: q.points,
-                    options: q.options as unknown as Prisma.InputJsonValue,
-                    correctAnswers: q.correctAnswers,
-                    explanation: q.explanation || null,
-                    isRequired: q.isRequired,
-                    order: qIdx,
-                  },
-                });
-              } else {
-                await tx.quizQuestion.create({
-                  data: {
-                    quizId: id,
-                    sectionId: targetSectionId!,
-                    type: q.type,
-                    prompt: q.prompt,
-                    imageUrl: q.imageUrl || null,
-                    needsImage: q.needsImage,
-                    imageHint: q.imageHint || null,
-                    points: q.points,
-                    options: q.options as unknown as Prisma.InputJsonValue,
-                    correctAnswers: q.correctAnswers,
-                    explanation: q.explanation || null,
-                    isRequired: q.isRequired,
-                    order: qIdx,
-                  },
-                });
-              }
-            }
-          }
-
-          if (questionsToDelete.length > 0) {
-            await tx.quizQuestion.deleteMany({
-              where: { id: { in: questionsToDelete }, quizId: id },
-            });
-          }
-
-          if (sectionsToDelete.length > 0) {
-            await tx.quizSection.deleteMany({
-              where: { id: { in: sectionsToDelete }, quizId: id },
-            });
-          }
+          needsRegrade = syncResult.needsRegrade;
         }
 
         return tx.quiz.findUniqueOrThrow({
@@ -460,38 +214,30 @@ export async function PUT(
       validatedData.title ||
       validatedData.googleFormUrl ||
       validatedData.publishAt !== undefined ||
+      validatedData.status !== undefined ||
       sectionsPayload !== undefined
     ) {
       await logActivity({
-        action: activityAction,
+        action: publish.activityAction,
         entityType: "quiz",
         entityId: quiz.id,
         entityName: quiz.title,
         userId: session.user.id,
         metadata:
-          activityAction === "RESCHEDULE" && quiz.publishAt
+          publish.activityAction === "RESCHEDULE" && quiz.publishAt
             ? { publishAt: formatEgyptDate(quiz.publishAt) }
             : undefined,
       });
     }
 
     return apiSuccess({ ...quiz, needsRegrade });
-  } catch (error) {
-    console.error("Error updating quiz:", error);
-    return apiError("حدث خطأ أثناء تحديث الاختبار", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء تحديث الاختبار" },
+);
 
-export async function DELETE(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     const quiz = await db.quiz.findUnique({ where: { id } });
     if (!quiz) {
@@ -509,8 +255,6 @@ export async function DELETE(
     });
 
     return apiSuccess({ success: true });
-  } catch (error) {
-    console.error("Error deleting quiz:", error);
-    return apiError("حدث خطأ أثناء حذف الاختبار", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء حذف الاختبار" },
+);

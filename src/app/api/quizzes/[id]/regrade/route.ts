@@ -1,23 +1,11 @@
 import { logActivity } from "@/lib/activity";
-import {
-  apiError,
-  apiSuccess,
-  getAuthSession,
-  unauthorizedResponse,
-} from "@/lib/apiResponse";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { regradeQuizAttempts } from "@/lib/quizGrading";
 
-export async function POST(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = await getAuthSession();
-    if (!session?.user?.id) {
-      return unauthorizedResponse();
-    }
+export const POST = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     const quiz = await db.quiz.findUnique({
       where: { id },
@@ -40,8 +28,6 @@ export async function POST(
     });
 
     return apiSuccess({ success: true, ...result });
-  } catch (error) {
-    console.error("Error regrading quiz:", error);
-    return apiError("حدث خطأ أثناء إعادة التصحيح", 500);
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء إعادة التصحيح" },
+);

@@ -1,7 +1,6 @@
 import { logActivity } from "@/lib/activity";
-import { authOptions } from "@/lib/auth";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -49,16 +48,9 @@ export async function GET(
   }
 }
 
-export async function PUT(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (request, { params }, session) => {
+    const { id } = await params;
 
     const body = await request.json();
     const validatedData = unitSchema.parse(body);
@@ -86,33 +78,14 @@ export async function PUT(
       });
     }
 
-    return NextResponse.json(unit);
-  } catch (error) {
-    if (error instanceof z.ZodError) {
-      return NextResponse.json(
-        { error: "بيانات غير صالحة", details: error.issues },
-        { status: 400 },
-      );
-    }
+    return apiSuccess(unit);
+  },
+  { errorMessage: "حدث خطأ أثناء تحديث الوحدة" },
+);
 
-    console.error("Error updating unit:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء تحديث الوحدة" },
-      { status: 500 },
-    );
-  }
-}
-
-export async function DELETE(
-  request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-  try {
-    const session = (await getServerSession(authOptions)) as any;
-    if (!session?.user?.id) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }, session) => {
+    const { id } = await params;
 
     // Get unit info before deleting
     const unit = await db.unit.findUnique({
@@ -121,7 +94,7 @@ export async function DELETE(
     });
 
     if (!unit) {
-      return NextResponse.json({ error: "الوحدة غير موجودة" }, { status: 404 });
+      return apiError("الوحدة غير موجودة", 404);
     }
 
     await db.unit.delete({
@@ -137,12 +110,7 @@ export async function DELETE(
       userId: session.user.id,
     });
 
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("Error deleting unit:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء حذف الوحدة" },
-      { status: 500 },
-    );
-  }
-}
+    return apiSuccess({ success: true });
+  },
+  { errorMessage: "حدث خطأ أثناء حذف الوحدة" },
+);

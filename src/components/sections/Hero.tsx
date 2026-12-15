@@ -1,6 +1,9 @@
+import { getYearsOfExperience } from "@/lib/dateUtils";
 import Image from "next/image";
 
 export default function Hero() {
+  const yearsOfExperience = getYearsOfExperience();
+
   return (
     <section
       id="hero"
@@ -30,7 +33,7 @@ export default function Hero() {
               <div className="absolute bottom-8 right-8 bg-white rounded-full px-6 py-3 shadow-xl flex items-center gap-3 z-10">
                 <div className="w-3 h-3 bg-[#06D6A0] rounded-full animate-pulse"></div>
                 <span className="text-base font-semibold text-gray-700">
-                  26 سنة خبرة
+                  {yearsOfExperience} سنة خبرة
                 </span>
               </div>
             </div>
@@ -102,7 +105,9 @@ export default function Hero() {
             {/* Stats */}
             <div className="flex items-center justify-center lg:justify-start gap-8 pt-6">
               <div className="text-center">
-                <div className="text-3xl font-bold text-[#1B9AAA]">26+</div>
+                <div className="text-3xl font-bold text-[#1B9AAA]">
+                  {yearsOfExperience}+
+                </div>
                 <div className="text-sm text-gray-500">سنة خبرة</div>
               </div>
               <div className="w-px h-12 bg-gray-200"></div>
