@@ -2,14 +2,8 @@ import { ConditionalLayout } from "@/components/ConditionalLayout";
 import { Providers } from "@/components/Providers";
 import { getYearsOfExperience } from "@/lib/dateUtils";
 import type { Metadata } from "next";
-import { Cairo } from "next/font/google";
+import "@fontsource-variable/cairo";
 import "./globals.css";
-
-const cairo = Cairo({
-  variable: "--font-cairo",
-  subsets: ["arabic", "latin"],
-  weight: ["400", "500", "600", "700", "800", "900"],
-});
 
 // Safely get the base URL for metadata
 const getBaseUrl = () => {
@@ -71,9 +65,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="ar" dir="rtl">
-      <body
-        className={`${cairo.variable} font-cairo antialiased bg-white text-gray-900`}
-      >
+      <body className="font-cairo antialiased bg-white text-gray-900">
         <Providers>
           <ConditionalLayout>{children}</ConditionalLayout>
         </Providers>
