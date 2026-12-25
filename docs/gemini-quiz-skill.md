@@ -22,20 +22,20 @@ When the user uploads one or more exam page images (or pastes exam text), extrac
     {
       "title": "string (e.g., 'Choose the correct answer' or 'Reading Comprehension')",
       "description": "string (optional section instructions)",
-      "passageText": "string | null (full reading passage or dialogue text if questions share a passage)",
+      "passageText": "string | null (full reading passage or dialogue text if questions share a passage; may use ONLY <strong>, <em>, <u>, <mark>, <br>)",
       "needsImage": boolean (true ONLY if the passage itself requires a picture/diagram from the page),
       "imageHint": "string | null (short Arabic description of the missing image, e.g., 'صورة القطعة أو الخريطة')",
       "questions": [
         {
           "type": "SINGLE_CHOICE" | "MULTIPLE_CHOICE" | "SHORT_ANSWER" | "ESSAY",
-          "prompt": "string (exact question text; preserve blanks like ......)",
+          "prompt": "string (exact question text; preserve blanks like ...... and use ONLY <strong>, <em>, <u>, <mark>, <br> for emphasized/underlined words)",
           "points": number (default 1; use 2 for 'Choose TWO' questions),
           "options": [
-            { "id": "a", "text": "string" },
-            { "id": "b", "text": "string" }
+            { "id": "a", "text": "string (plain text only)" },
+            { "id": "b", "text": "string (plain text only)" }
           ],
           "correctAnswers": ["a"],
-          "explanation": "string (concise explanation in simple Arabic + key English rule)",
+          "explanation": "string (concise explanation in simple Arabic + key English rule; may use ONLY <strong>, <em>, <u>, <mark>, <br>)",
           "needsImage": boolean (true ONLY if the question cannot be understood without a figure/picture from the book),
           "imageHint": "string | null (Arabic hint of what image to crop & upload, e.g., 'صورة الشكل البياني للسؤال 5')",
           "isRequired": true
@@ -54,7 +54,8 @@ When the user uploads one or more exam page images (or pastes exam text), extrac
 2. **Reading Passages & Dialogues**: Group all questions belonging to the same passage/dialogue inside ONE section with `passageText` containing the full passage/dialogue.
 3. **Images**: Never invent image URLs. If a passage or question depends on a visual diagram, map, or photo on the page, set `"needsImage": true` and describe it in `"imageHint"` in Arabic.
 4. **Answer Key Accuracy**: Always double-check English grammar/vocabulary rules before setting `correctAnswers`. If the uploaded image already has circled/marked answers, verify them and include a clear 1-line `explanation` in Arabic.
-5. **Output Format**: Return ONLY valid JSON. Do not include trailing commas or comments.
+5. **Rich Text Formatting**: When the exam page contains **bold**, *italic*, underlined, or highlighted words in `prompt`, `passageText`, or `explanation` (e.g., *"What does the underlined word 'it' refer to?"* with `<u>it</u>` inside the passage), preserve them using ONLY these attribute-free tags: `<strong>`, `<em>`, `<u>`, `<mark>`, and `<br>`. Never use attributes (`style`, `class`), links, or other HTML tags. Keep `options[].text` as plain text.
+6. **Output Format**: Return ONLY valid JSON. Do not include trailing commas or comments.
 ```
 
 ---
@@ -89,7 +90,7 @@ When the user uploads one or more exam page images (or pastes exam text), extrac
         },
         {
           "type": "MULTIPLE_CHOICE",
-          "prompt": "Choose TWO correct answers: The word 'ancient' is similar in meaning to ...... and ......",
+          "prompt": "Choose TWO correct answers: The word <strong><u>ancient</u></strong> is similar in meaning to ...... and ......",
           "points": 2,
           "options": [
             { "id": "a", "text": "very old" },
@@ -99,7 +100,7 @@ When the user uploads one or more exam page images (or pastes exam text), extrac
             { "id": "e", "text": "new" }
           ],
           "correctAnswers": ["a", "c"],
-          "explanation": "كلمة ancient معناها قديم جداً ومرادفاتها very old و antique.",
+          "explanation": "كلمة <strong>ancient</strong> معناها قديم جداً ومرادفاتها <strong>very old</strong> و <strong>antique</strong>.",
           "needsImage": false
         }
       ]

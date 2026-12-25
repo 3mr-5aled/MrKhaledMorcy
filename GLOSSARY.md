@@ -17,12 +17,16 @@ An assessment organized under a grade, unit, or lesson, operating either as an i
 _Avoid_: Exam only, Test only
 
 **Quiz Section**:
-An optional grouping inside a **Quiz** that holds a shared reading passage, dialogue, or stimulus image above its **Questions**.
+An optional grouping inside a **Quiz** that holds a shared reading passage (with restricted rich-text formatting), dialogue, or stimulus image above its **Questions**.
 _Avoid_: Group, Block, Part
 
 **Question**:
-An individual prompt within a **Quiz Section** supporting single-choice, multiple-choice, short-answer, or essay responses.
+An individual prompt within a **Quiz Section** supporting restricted rich-text formatting and single-choice, multiple-choice, short-answer, or essay responses.
 _Avoid_: Item, Field
+
+**Quiz Preview**:
+An admin-only interactive simulation of a **Quiz** (draft, scheduled, published, or unsaved) that lets the teacher inspect formatting, viewport layouts, answer keys, and grading results without recording a **Quiz Attempt**.
+_Avoid_: Test Attempt, Mock Run, Dry Submission
 
 **Quiz Attempt**:
 A single submitted sitting by a **Quiz Participant** on a **Quiz**, recording answers, scores, and feedback.
