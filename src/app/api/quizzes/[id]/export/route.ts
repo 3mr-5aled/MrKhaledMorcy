@@ -1,7 +1,9 @@
 import { apiError, withAdminGuard } from "@/lib/apiResponse";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { computeQuizAnalytics } from "@/lib/quizEvaluation";
+import { stripRichTextToPlainText } from "@/lib/quizRichText";
 import { sanitizeSpreadsheetCell } from "@/lib/spreadsheet";
 import { NextResponse } from "next/server";
 import * as XLSX from "xlsx";
@@ -54,7 +56,9 @@ export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
     const { questionStats } = computeQuizAnalytics(quiz.questions, quiz.attempts);
     const questionRows = questionStats.map((stat, idx) => ({
       "رقم السؤال": idx + 1,
-      "السؤال": sanitizeSpreadsheetCell(stat.prompt),
+      "السؤال": sanitizeSpreadsheetCell(
+        stripRichTextToPlainText(stat.prompt, { singleLine: true }),
+      ),
       "النوع": stat.type,
       "الدرجة": stat.points,
       "عدد الإجابات": stat.totalResponses,
@@ -79,6 +83,7 @@ export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
     return new NextResponse(new Uint8Array(buffer), {
       status: 200,
       headers: {
+        ...PRIVATE_NO_STORE_HEADERS,
         "Content-Type":
           "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
         "Content-Disposition": `attachment; filename*=UTF-8''${safeFilename}`,

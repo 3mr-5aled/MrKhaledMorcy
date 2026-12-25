@@ -1,37 +1,125 @@
+import {
+  hasMeaningfulRichText,
+  sanitizeQuizRichText,
+} from "@/lib/quizRichText";
 import type { QuestionType, QuizOption } from "@/types/quiz";
 import { z } from "zod";
 
+export const QUIZ_LIMITS = {
+  maxTitleLength: 200,
+  maxDescriptionLength: 2_000,
+  maxSections: 50,
+  maxTotalQuestions: 200,
+  maxPromptLength: 5_000,
+  maxPassageLength: 25_000,
+  maxExplanationLength: 5_000,
+  maxOptionsPerQuestion: 15,
+  maxOptionTextLength: 500,
+  maxCorrectAnswers: 20,
+  maxCorrectAnswerLength: 500,
+  maxStudentNameLength: 120,
+  maxAttemptAnswers: 250,
+  maxSelectedOptions: 20,
+  maxTextAnswerLength: 10_000,
+} as const;
+
 export const quizOptionSchema = z.object({
-  id: z.string().min(1),
-  text: z.string().min(1, "نص الاختيار مطلوب"),
-  imageUrl: z.string().optional().nullable(),
+  id: z.string().min(1, "معرف الاختيار مطلوب").max(64, "معرف الاختيار غير صالح"),
+  text: z
+    .string()
+    .min(1, "نص الاختيار مطلوب")
+    .max(
+      QUIZ_LIMITS.maxOptionTextLength,
+      `نص الاختيار يجب ألا يتجاوز ${QUIZ_LIMITS.maxOptionTextLength} حرف`,
+    ),
+  imageUrl: z.string().max(1_000, "رابط الصورة طويل جداً").optional().nullable(),
 });
 
 export const quizQuestionSchema = z.object({
-  id: z.string().optional(),
+  id: z.string().max(64, "معرف السؤال غير صالح").optional(),
   type: z.enum(["SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "ESSAY"]),
-  prompt: z.string().min(1, "نص السؤال مطلوب"),
-  imageUrl: z.string().optional().nullable(),
+  prompt: z
+    .string()
+    .min(1, "نص السؤال مطلوب")
+    .max(
+      QUIZ_LIMITS.maxPromptLength,
+      `نص السؤال يجب ألا يتجاوز ${QUIZ_LIMITS.maxPromptLength} حرف`,
+    ),
+  imageUrl: z.string().max(1_000, "رابط الصورة طويل جداً").optional().nullable(),
   needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
-  points: z.number().min(0, "الدرجة يجب أن تكون 0 أو أكثر").default(1),
-  options: z.array(quizOptionSchema).optional().default([]),
-  correctAnswers: z.array(z.string()).optional().default([]),
-  explanation: z.string().optional().nullable(),
+  imageHint: z.string().max(300, "وصف الصورة طويل جداً").optional().nullable(),
+  points: z
+    .number()
+    .min(0, "الدرجة يجب أن تكون 0 أو أكثر")
+    .max(1000, "درجة السؤال كبيرة جداً")
+    .default(1),
+  options: z
+    .array(quizOptionSchema)
+    .max(
+      QUIZ_LIMITS.maxOptionsPerQuestion,
+      `الحد الأقصى للاختيارات هو ${QUIZ_LIMITS.maxOptionsPerQuestion} اختيار`,
+    )
+    .optional()
+    .default([]),
+  correctAnswers: z
+    .array(
+      z
+        .string()
+        .max(QUIZ_LIMITS.maxCorrectAnswerLength, "الإجابة النموذجية طويلة جداً"),
+    )
+    .max(
+      QUIZ_LIMITS.maxCorrectAnswers,
+      `الحد الأقصى للإجابات النموذجية هو ${QUIZ_LIMITS.maxCorrectAnswers}`,
+    )
+    .optional()
+    .default([]),
+  explanation: z
+    .string()
+    .max(
+      QUIZ_LIMITS.maxExplanationLength,
+      `تفسير الإجابة يجب ألا يتجاوز ${QUIZ_LIMITS.maxExplanationLength} حرف`,
+    )
+    .optional()
+    .nullable(),
   isRequired: z.boolean().optional().default(true),
   order: z.number().int().min(0).optional().default(0),
 });
 
 export const quizSectionSchema = z.object({
-  id: z.string().optional(),
-  title: z.string().optional().nullable(),
-  description: z.string().optional().nullable(),
-  passageText: z.string().optional().nullable(),
-  passageImage: z.string().optional().nullable(),
+  id: z.string().max(64, "معرف القسم غير صالح").optional(),
+  title: z
+    .string()
+    .max(QUIZ_LIMITS.maxTitleLength, "عنوان القسم طويل جداً")
+    .optional()
+    .nullable(),
+  description: z
+    .string()
+    .max(QUIZ_LIMITS.maxDescriptionLength, "وصف القسم طويل جداً")
+    .optional()
+    .nullable(),
+  passageText: z
+    .string()
+    .max(
+      QUIZ_LIMITS.maxPassageLength,
+      `نص القطعة يجب ألا يتجاوز ${QUIZ_LIMITS.maxPassageLength} حرف`,
+    )
+    .optional()
+    .nullable(),
+  passageImage: z
+    .string()
+    .max(1_000, "رابط صورة القطعة طويل جداً")
+    .optional()
+    .nullable(),
   needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
+  imageHint: z.string().max(300, "وصف الصورة طويل جداً").optional().nullable(),
   order: z.number().int().min(0).optional().default(0),
-  questions: z.array(quizQuestionSchema).default([]),
+  questions: z
+    .array(quizQuestionSchema)
+    .max(
+      QUIZ_LIMITS.maxTotalQuestions,
+      `الحد الأقصى لعدد الأسئلة هو ${QUIZ_LIMITS.maxTotalQuestions} سؤال`,
+    )
+    .default([]),
 });
 
 export function isHttpUrl(value: string): boolean {
@@ -45,19 +133,43 @@ export function isHttpUrl(value: string): boolean {
 
 export const createQuizSchema = z
   .object({
-    title: z.string().min(1, "العنوان مطلوب"),
-    description: z.string().optional().nullable(),
+    title: z
+      .string()
+      .min(1, "العنوان مطلوب")
+      .max(
+        QUIZ_LIMITS.maxTitleLength,
+        `العنوان يجب ألا يتجاوز ${QUIZ_LIMITS.maxTitleLength} حرف`,
+      ),
+    description: z
+      .string()
+      .max(QUIZ_LIMITS.maxDescriptionLength, "وصف الاختبار طويل جداً")
+      .optional()
+      .nullable(),
     mode: z.enum(["NATIVE", "GOOGLE_FORM"]).default("NATIVE"),
-    googleFormUrl: z.string().optional().nullable(),
-    lessonId: z.string().min(1).optional().nullable(),
-    unitId: z.string().optional().nullable(),
-    gradeId: z.string().optional().nullable(),
+    googleFormUrl: z
+      .string()
+      .max(1_000, "رابط النموذج طويل جداً")
+      .optional()
+      .nullable(),
+    lessonId: z.string().min(1).max(64, "معرف الدرس غير صالح").optional().nullable(),
+    unitId: z.string().max(64, "معرف الوحدة غير صالح").optional().nullable(),
+    gradeId: z.string().max(64, "معرف المرحلة غير صالح").optional().nullable(),
     categoryType: z.enum(["LESSON", "UNIT_EXERCISE", "EXAM", "OTHER"], {
       message: "نوع الفئة غير صالح",
     }),
-    customTitle: z.string().optional().nullable(),
+    customTitle: z
+      .string()
+      .max(QUIZ_LIMITS.maxTitleLength, "العنوان المخصص طويل جداً")
+      .optional()
+      .nullable(),
     order: z.number().int().min(0).default(0),
-    duration: z.number().int().min(1).optional().nullable(),
+    duration: z
+      .number()
+      .int()
+      .min(1, "مدة الاختبار يجب أن تكون دقيقة على الأقل")
+      .max(600, "مدة الاختبار لا يمكن أن تتجاوز 600 دقيقة")
+      .optional()
+      .nullable(),
     resultVisibility: z
       .enum([
         "IMMEDIATE_WITH_ANSWERS",
@@ -65,18 +177,39 @@ export const createQuizSchema = z
         "AFTER_MANUAL_RELEASE",
       ])
       .optional(),
-    maxAttempts: z.number().int().min(0).default(1),
+    maxAttempts: z
+      .number()
+      .int()
+      .min(0, "عدد المحاولات يجب أن يكون 0 أو أكثر")
+      .max(100, "الحد الأقصى للمحاولات لا يتجاوز 100")
+      .default(1),
     shuffleQuestions: z.boolean().default(false),
     shuffleOptions: z.boolean().default(false),
     publishAt: z.string().datetime().optional().nullable(),
     status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED"]).optional(),
     isVisible: z.boolean().default(true),
-    sections: z.array(quizSectionSchema).optional().default([]),
+    sections: z
+      .array(quizSectionSchema)
+      .max(
+        QUIZ_LIMITS.maxSections,
+        `الحد الأقصى للأقسام هو ${QUIZ_LIMITS.maxSections} قسم`,
+      )
+      .optional()
+      .default([]),
   })
   .refine((data) => data.lessonId || data.unitId || data.gradeId, {
     message: "يجب تحديد المرحلة أو الوحدة أو الدرس",
     path: ["lessonId"],
   })
+  .refine(
+    (data) =>
+      data.sections.reduce((sum, s) => sum + s.questions.length, 0) <=
+      QUIZ_LIMITS.maxTotalQuestions,
+    {
+      message: `الحد الأقصى لإجمالي الأسئلة هو ${QUIZ_LIMITS.maxTotalQuestions} سؤال`,
+      path: ["sections"],
+    },
+  )
   .refine(
     (data) => {
       if (data.mode === "GOOGLE_FORM") {
@@ -91,35 +224,101 @@ export const createQuizSchema = z
     },
   );
 
-export const updateQuizSchema = z.object({
-  title: z.string().min(1).optional(),
-  description: z.string().optional().nullable(),
-  mode: z.enum(["NATIVE", "GOOGLE_FORM"]).optional(),
-  googleFormUrl: z.string().optional().nullable(),
-  lessonId: z.string().optional().nullable(),
-  unitId: z.string().optional().nullable(),
-  gradeId: z.string().optional().nullable(),
-  categoryType: z
-    .enum(["LESSON", "UNIT_EXERCISE", "EXAM", "OTHER"])
-    .optional(),
-  customTitle: z.string().optional().nullable(),
-  order: z.number().int().min(0).optional(),
-  duration: z.number().int().min(1).optional().nullable(),
-  resultVisibility: z
-    .enum([
-      "IMMEDIATE_WITH_ANSWERS",
-      "IMMEDIATE_SCORE_ONLY",
-      "AFTER_MANUAL_RELEASE",
-    ])
-    .optional(),
-  maxAttempts: z.number().int().min(0).optional(),
-  shuffleQuestions: z.boolean().optional(),
-  shuffleOptions: z.boolean().optional(),
-  publishAt: z.string().datetime().optional().nullable(),
-  status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED"]).optional(),
-  isVisible: z.boolean().optional(),
-  sections: z.array(quizSectionSchema).optional(),
-});
+export const updateQuizSchema = z
+  .object({
+    title: z
+      .string()
+      .min(1, "العنوان مطلوب")
+      .max(
+        QUIZ_LIMITS.maxTitleLength,
+        `العنوان يجب ألا يتجاوز ${QUIZ_LIMITS.maxTitleLength} حرف`,
+      )
+      .optional(),
+    description: z
+      .string()
+      .max(QUIZ_LIMITS.maxDescriptionLength, "وصف الاختبار طويل جداً")
+      .optional()
+      .nullable(),
+    mode: z.enum(["NATIVE", "GOOGLE_FORM"]).optional(),
+    googleFormUrl: z
+      .string()
+      .max(1_000, "رابط النموذج طويل جداً")
+      .optional()
+      .nullable(),
+    lessonId: z.string().max(64, "معرف الدرس غير صالح").optional().nullable(),
+    unitId: z.string().max(64, "معرف الوحدة غير صالح").optional().nullable(),
+    gradeId: z.string().max(64, "معرف المرحلة غير صالح").optional().nullable(),
+    categoryType: z
+      .enum(["LESSON", "UNIT_EXERCISE", "EXAM", "OTHER"])
+      .optional(),
+    customTitle: z
+      .string()
+      .max(QUIZ_LIMITS.maxTitleLength, "العنوان المخصص طويل جداً")
+      .optional()
+      .nullable(),
+    order: z.number().int().min(0).optional(),
+    duration: z
+      .number()
+      .int()
+      .min(1, "مدة الاختبار يجب أن تكون دقيقة على الأقل")
+      .max(600, "مدة الاختبار لا يمكن أن تتجاوز 600 دقيقة")
+      .optional()
+      .nullable(),
+    resultVisibility: z
+      .enum([
+        "IMMEDIATE_WITH_ANSWERS",
+        "IMMEDIATE_SCORE_ONLY",
+        "AFTER_MANUAL_RELEASE",
+      ])
+      .optional(),
+    maxAttempts: z
+      .number()
+      .int()
+      .min(0, "عدد المحاولات يجب أن يكون 0 أو أكثر")
+      .max(100, "الحد الأقصى للمحاولات لا يتجاوز 100")
+      .optional(),
+    shuffleQuestions: z.boolean().optional(),
+    shuffleOptions: z.boolean().optional(),
+    publishAt: z.string().datetime().optional().nullable(),
+    status: z.enum(["DRAFT", "SCHEDULED", "PUBLISHED"]).optional(),
+    isVisible: z.boolean().optional(),
+    sections: z
+      .array(quizSectionSchema)
+      .max(
+        QUIZ_LIMITS.maxSections,
+        `الحد الأقصى للأقسام هو ${QUIZ_LIMITS.maxSections} قسم`,
+      )
+      .optional(),
+  })
+  .refine(
+    (data) =>
+      !data.sections ||
+      data.sections.reduce((sum, s) => sum + s.questions.length, 0) <=
+        QUIZ_LIMITS.maxTotalQuestions,
+    {
+      message: `الحد الأقصى لإجمالي الأسئلة هو ${QUIZ_LIMITS.maxTotalQuestions} سؤال`,
+      path: ["sections"],
+    },
+  );
+
+/** Sanitizes all rich-text fields (`passageText`, `prompt`, `explanation`) across quiz sections. */
+export function sanitizeQuizSectionsPayload(
+  sections: QuizSectionPayload[],
+): QuizSectionPayload[] {
+  return sections.map((sec) => ({
+    ...sec,
+    passageText: sec.passageText
+      ? sanitizeQuizRichText(sec.passageText) || null
+      : null,
+    questions: sec.questions.map((q) => ({
+      ...q,
+      prompt: sanitizeQuizRichText(q.prompt),
+      explanation: q.explanation
+        ? sanitizeQuizRichText(q.explanation) || null
+        : null,
+    })),
+  }));
+}
 
 export type QuizSectionPayload = z.infer<typeof quizSectionSchema>;
 export type QuizQuestionPayload = z.infer<typeof quizQuestionSchema>;
@@ -170,7 +369,7 @@ export function validateQuizSectionsSemantics(
       const q = sec.questions[qIdx];
       const label = `القسم ${sIdx + 1} - السؤال ${qIdx + 1}`;
 
-      if (!q.prompt || q.prompt.trim().length === 0) {
+      if (!q.prompt || !hasMeaningfulRichText(q.prompt)) {
         errors.push(`${label}: نص السؤال مطلوب`);
         continue;
       }

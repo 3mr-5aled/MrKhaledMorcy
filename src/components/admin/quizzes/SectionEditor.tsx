@@ -1,6 +1,7 @@
 "use client";
 
 import QuestionEditor from "@/components/admin/quizzes/QuestionEditor";
+import RichTextEditor from "@/components/admin/quizzes/RichTextEditor";
 import { createEmptyQuestion } from "@/hooks/useQuizBuilder";
 import type { QuizQuestionDTO, QuizSectionDTO } from "@/types/quiz";
 import {
@@ -158,15 +159,12 @@ export default function SectionEditor({
 
       {showPassage && (
         <div className="bg-white rounded-2xl border border-gray-200 p-4 space-y-3">
-          <textarea
-            dir="auto"
-            rows={4}
+          <RichTextEditor
             value={section.passageText || ""}
-            onChange={(e) =>
-              onChange({ ...section, passageText: e.target.value })
-            }
-            placeholder="نص قطعة الفهم (Reading Passage) أو المحادثة (Dialogue)..."
-            className="w-full p-3 border border-gray-200 rounded-xl text-sm focus:ring-2 focus:ring-[#1B9AAA] outline-none"
+            onChange={(val) => onChange({ ...section, passageText: val })}
+            placeholder="نص قطعة الفهم (Reading Passage) أو المحادثة (Dialogue) — يمكنك تسطير أو تمييز الكلمات..."
+            minHeightClass="min-h-[120px]"
+            ariaLabel={`قطعة الفهم للقسم ${index + 1}`}
           />
 
           {section.passageImage ? (

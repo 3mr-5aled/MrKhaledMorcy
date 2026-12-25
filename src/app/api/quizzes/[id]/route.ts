@@ -5,6 +5,8 @@ import {
   apiValidationError,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import {
@@ -14,8 +16,13 @@ import {
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import {
+  invalidateQuizPublicCache,
+  PRIVATE_NO_STORE_HEADERS,
+} from "@/lib/publicQuizCache";
+import {
   calculateQuizTotalPoints,
   isHttpUrl,
+  sanitizeQuizSectionsPayload,
   syncQuizSectionsGraph,
   updateQuizSchema,
   validateExistingQuizForPublish,
@@ -76,7 +83,11 @@ export async function GET(
       return apiError("الاختبار غير متاح حالياً", 404);
     }
 
-    return apiSuccess(sanitizeQuizForCaller(quiz, isAdmin));
+    return apiSuccess(
+      sanitizeQuizForCaller(quiz, isAdmin),
+      200,
+      PRIVATE_NO_STORE_HEADERS,
+    );
   } catch (error) {
     console.error("Error fetching quiz:", error);
     return apiError("حدث خطأ أثناء جلب الاختبار", 500);
@@ -87,13 +98,24 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const parsed = updateQuizSchema.safeParse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) {
+      return bodyResult.response;
+    }
+
+    const parsed = updateQuizSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return apiValidationError(parsed.error.issues);
     }
 
     const validatedData = parsed.data;
+    const sanitizedSectionsPayload =
+      validatedData.sections !== undefined
+        ? sanitizeQuizSectionsPayload(validatedData.sections)
+        : undefined;
     const oldQuiz = await db.quiz.findUnique({
       where: { id },
       include: {
@@ -140,10 +162,13 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
     });
 
     if (effectiveMode === "NATIVE") {
-      if (validatedData.sections !== undefined) {
-        const semantic = validateQuizSectionsSemantics(validatedData.sections, {
-          strict: publish.status !== "DRAFT",
-        });
+      if (sanitizedSectionsPayload !== undefined) {
+        const semantic = validateQuizSectionsSemantics(
+          sanitizedSectionsPayload,
+          {
+            strict: publish.status !== "DRAFT",
+          },
+        );
         if (!semantic.valid) {
           return apiError(semantic.errors[0], 400);
         }
@@ -158,11 +183,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
     let needsRegrade = false;
 
     const computedTotalPoints =
-      validatedData.sections !== undefined
-        ? calculateQuizTotalPoints(validatedData.sections)
+      sanitizedSectionsPayload !== undefined
+        ? calculateQuizTotalPoints(sanitizedSectionsPayload)
         : undefined;
 
-    const { sections: sectionsPayload, ...scalarFields } = validatedData;
+    const { sections: _rawSections, ...scalarFields } = validatedData;
+    void _rawSections;
 
     const quiz = await db.$transaction(
       async (tx) => {
@@ -181,12 +207,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
           },
         });
 
-        if (sectionsPayload !== undefined) {
+        if (sanitizedSectionsPayload !== undefined) {
           const syncResult = await syncQuizSectionsGraph(
             tx as unknown as QuizGraphTx,
             id,
             oldQuiz,
-            sectionsPayload,
+            sanitizedSectionsPayload,
           );
           needsRegrade = syncResult.needsRegrade;
         }
@@ -210,12 +236,14 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
       { timeout: 20000 },
     );
 
+    invalidateQuizPublicCache(id);
+
     if (
       validatedData.title ||
       validatedData.googleFormUrl ||
       validatedData.publishAt !== undefined ||
       validatedData.status !== undefined ||
-      sectionsPayload !== undefined
+      sanitizedSectionsPayload !== undefined
     ) {
       await logActivity({
         action: publish.activityAction,
@@ -230,7 +258,11 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
       });
     }
 
-    return apiSuccess({ ...quiz, needsRegrade });
+    return apiSuccess(
+      { ...quiz, needsRegrade },
+      200,
+      PRIVATE_NO_STORE_HEADERS,
+    );
   },
   { errorMessage: "حدث خطأ أثناء تحديث الاختبار" },
 );
@@ -245,6 +277,7 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
     }
 
     await db.quiz.delete({ where: { id } });
+    invalidateQuizPublicCache(id);
 
     await logActivity({
       action: "DELETE",

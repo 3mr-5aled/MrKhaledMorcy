@@ -1,51 +1,152 @@
-import { validateQuizSectionsSemantics } from "@/lib/quizAuthoring";
+import {
+  QUIZ_LIMITS,
+  validateQuizSectionsSemantics,
+} from "@/lib/quizAuthoring";
+import { sanitizeQuizRichText } from "@/lib/quizRichText";
 import type { QuizOption, QuizSectionDTO, QuestionType } from "@/types/quiz";
 import { z } from "zod";
 
 const optionInputSchema = z.union([
-  z.string().min(1, "نص الاختيار لا يمكن أن يكون فارغاً"),
+  z
+    .string()
+    .min(1, "نص الاختيار لا يمكن أن يكون فارغاً")
+    .max(
+      QUIZ_LIMITS.maxOptionTextLength,
+      `نص الاختيار يجب ألا يتجاوز ${QUIZ_LIMITS.maxOptionTextLength} حرف`,
+    ),
   z.object({
-    id: z.string().optional(),
-    text: z.string().min(1, "نص الاختيار مطلوب"),
-    imageUrl: z.string().optional().nullable(),
+    id: z.string().max(64, "معرف الاختيار غير صالح").optional(),
+    text: z
+      .string()
+      .min(1, "نص الاختيار مطلوب")
+      .max(
+        QUIZ_LIMITS.maxOptionTextLength,
+        `نص الاختيار يجب ألا يتجاوز ${QUIZ_LIMITS.maxOptionTextLength} حرف`,
+      ),
+    imageUrl: z.string().max(1_000, "رابط الصورة طويل جداً").optional().nullable(),
   }),
 ]);
 
 const questionInputSchema = z.object({
   type: z.enum(["SINGLE_CHOICE", "MULTIPLE_CHOICE", "SHORT_ANSWER", "ESSAY"], {
-    message: "نوع السؤال يجب أن يكون SINGLE_CHOICE أو MULTIPLE_CHOICE أو SHORT_ANSWER أو ESSAY",
+    message:
+      "نوع السؤال يجب أن يكون SINGLE_CHOICE أو MULTIPLE_CHOICE أو SHORT_ANSWER أو ESSAY",
   }),
-  prompt: z.string().min(1, "نص السؤال مطلوب"),
-  points: z.number().min(0, "الدرجة يجب أن تكون 0 أو أكثر").optional().default(1),
-  options: z.array(optionInputSchema).optional().default([]),
-  correctAnswers: z.array(z.string()).optional().default([]),
-  explanation: z.string().optional().nullable(),
+  prompt: z
+    .string()
+    .min(1, "نص السؤال مطلوب")
+    .max(
+      QUIZ_LIMITS.maxPromptLength,
+      `نص السؤال يجب ألا يتجاوز ${QUIZ_LIMITS.maxPromptLength} حرف`,
+    ),
+  points: z
+    .number()
+    .min(0, "الدرجة يجب أن تكون 0 أو أكثر")
+    .max(1000, "درجة السؤال كبيرة جداً")
+    .optional()
+    .default(1),
+  options: z
+    .array(optionInputSchema)
+    .max(
+      QUIZ_LIMITS.maxOptionsPerQuestion,
+      `الحد الأقصى للاختيارات هو ${QUIZ_LIMITS.maxOptionsPerQuestion} اختيار`,
+    )
+    .optional()
+    .default([]),
+  correctAnswers: z
+    .array(
+      z
+        .string()
+        .max(QUIZ_LIMITS.maxCorrectAnswerLength, "الإجابة النموذجية طويلة جداً"),
+    )
+    .max(
+      QUIZ_LIMITS.maxCorrectAnswers,
+      `الحد الأقصى للإجابات النموذجية هو ${QUIZ_LIMITS.maxCorrectAnswers}`,
+    )
+    .optional()
+    .default([]),
+  explanation: z
+    .string()
+    .max(
+      QUIZ_LIMITS.maxExplanationLength,
+      `تفسير الإجابة يجب ألا يتجاوز ${QUIZ_LIMITS.maxExplanationLength} حرف`,
+    )
+    .optional()
+    .nullable(),
   needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
-  imageUrl: z.string().optional().nullable(),
+  imageHint: z.string().max(300, "وصف الصورة طويل جداً").optional().nullable(),
+  imageUrl: z.string().max(1_000, "رابط الصورة طويل جداً").optional().nullable(),
   isRequired: z.boolean().optional().default(true),
 });
 
 const sectionInputSchema = z.object({
-  title: z.string().optional().nullable(),
-  description: z.string().optional().nullable(),
-  passageText: z.string().optional().nullable(),
-  passageImage: z.string().optional().nullable(),
+  title: z
+    .string()
+    .max(QUIZ_LIMITS.maxTitleLength, "عنوان القسم طويل جداً")
+    .optional()
+    .nullable(),
+  description: z
+    .string()
+    .max(QUIZ_LIMITS.maxDescriptionLength, "وصف القسم طويل جداً")
+    .optional()
+    .nullable(),
+  passageText: z
+    .string()
+    .max(
+      QUIZ_LIMITS.maxPassageLength,
+      `نص القطعة يجب ألا يتجاوز ${QUIZ_LIMITS.maxPassageLength} حرف`,
+    )
+    .optional()
+    .nullable(),
+  passageImage: z
+    .string()
+    .max(1_000, "رابط صورة القطعة طويل جداً")
+    .optional()
+    .nullable(),
   needsImage: z.boolean().optional().default(false),
-  imageHint: z.string().optional().nullable(),
+  imageHint: z.string().max(300, "وصف الصورة طويل جداً").optional().nullable(),
   questions: z
     .array(questionInputSchema)
-    .min(1, "كل قسم يجب أن يحتوي على سؤال واحد على الأقل"),
+    .min(1, "كل قسم يجب أن يحتوي على سؤال واحد على الأقل")
+    .max(
+      QUIZ_LIMITS.maxTotalQuestions,
+      `الحد الأقصى لعدد الأسئلة هو ${QUIZ_LIMITS.maxTotalQuestions} سؤال`,
+    ),
 });
 
 const quizJsonSchema = z
   .object({
     version: z.number().optional(),
-    title: z.string().optional(),
-    description: z.string().optional().nullable(),
-    duration: z.number().int().min(1).optional().nullable(),
-    sections: z.array(sectionInputSchema).optional(),
-    questions: z.array(questionInputSchema).optional(),
+    title: z
+      .string()
+      .max(QUIZ_LIMITS.maxTitleLength, "عنوان الاختبار طويل جداً")
+      .optional(),
+    description: z
+      .string()
+      .max(QUIZ_LIMITS.maxDescriptionLength, "وصف الاختبار طويل جداً")
+      .optional()
+      .nullable(),
+    duration: z
+      .number()
+      .int()
+      .min(1, "مدة الاختبار يجب أن تكون دقيقة على الأقل")
+      .max(600, "مدة الاختبار لا يمكن أن تتجاوز 600 دقيقة")
+      .optional()
+      .nullable(),
+    sections: z
+      .array(sectionInputSchema)
+      .max(
+        QUIZ_LIMITS.maxSections,
+        `الحد الأقصى للأقسام هو ${QUIZ_LIMITS.maxSections} قسم`,
+      )
+      .optional(),
+    questions: z
+      .array(questionInputSchema)
+      .max(
+        QUIZ_LIMITS.maxTotalQuestions,
+        `الحد الأقصى لعدد الأسئلة هو ${QUIZ_LIMITS.maxTotalQuestions} سؤال`,
+      )
+      .optional(),
   })
   .refine(
     (data) =>
@@ -209,14 +310,16 @@ export function parseQuizJsonImport(
 
       return {
         type: q.type,
-        prompt: q.prompt.trim(),
+        prompt: sanitizeQuizRichText(q.prompt),
         imageUrl: q.imageUrl ?? null,
         needsImage: q.needsImage ?? false,
         imageHint: q.imageHint ?? null,
         points: q.points,
         options,
         correctAnswers,
-        explanation: q.explanation ?? null,
+        explanation: q.explanation
+          ? sanitizeQuizRichText(q.explanation) || null
+          : null,
         isRequired: q.isRequired ?? true,
         order: qIdx,
       };
@@ -225,7 +328,9 @@ export function parseQuizJsonImport(
     return {
       title: sec.title ?? "",
       description: sec.description ?? "",
-      passageText: sec.passageText ?? "",
+      passageText: sec.passageText
+        ? sanitizeQuizRichText(sec.passageText)
+        : "",
       passageImage: sec.passageImage ?? null,
       needsImage: sec.needsImage ?? false,
       imageHint: sec.imageHint ?? null,
@@ -233,6 +338,15 @@ export function parseQuizJsonImport(
       questions,
     };
   });
+
+  if (questionCount > QUIZ_LIMITS.maxTotalQuestions) {
+    return {
+      success: false,
+      errors: [
+        `الحد الأقصى لإجمالي الأسئلة في الاختبار هو ${QUIZ_LIMITS.maxTotalQuestions} سؤال.`,
+      ],
+    };
+  }
 
   const semantic = validateQuizSectionsSemantics(sections, { strict: true });
   if (!semantic.valid) {
@@ -294,4 +408,5 @@ Rules:
 - Use MULTIPLE_CHOICE (points: 2) for "Choose TWO correct answers" questions.
 - Use SHORT_ANSWER with all accepted forms in correctAnswers[] for Fill-in/Rewrite.
 - Use ESSAY with options: [] and correctAnswers: [] for Paragraph/Translation/Open questions.
+- Rich text formatting in prompt, passageText, and explanation: preserve emphasized words from the exam page using ONLY these attribute-free tags: <strong>bold</strong>, <em>italic</em>, <u>underlined</u>, <mark>highlighted</mark>, and <br> for line breaks (especially underlined words in reading passages and bold/underlined target words in questions). Keep options[] as plain text.
 - Set needsImage: true + Arabic imageHint whenever a question/passage relies on a figure/picture from the book.`;

@@ -5,6 +5,8 @@ import {
   apiValidationError,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import {
@@ -15,9 +17,14 @@ import {
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import {
+  invalidateQuizPublicCache,
+  PRIVATE_NO_STORE_HEADERS,
+} from "@/lib/publicQuizCache";
+import {
   calculateQuizTotalPoints,
   createQuizSchema,
   getDefaultResultVisibility,
+  sanitizeQuizSectionsPayload,
   validateQuizSectionsSemantics,
 } from "@/lib/quizAuthoring";
 import type { Prisma } from "@prisma/client";
@@ -70,7 +77,7 @@ export async function GET(request: Request) {
     });
 
     if (!isAdmin) {
-      return apiSuccess(quizzes);
+      return apiSuccess(quizzes, 200, PRIVATE_NO_STORE_HEADERS);
     }
 
     const pendingCounts = await db.quizAttempt.groupBy({
@@ -92,7 +99,7 @@ export async function GET(request: Request) {
       pendingReviewCount: pendingMap.get(q.id) ?? 0,
     }));
 
-    return apiSuccess(enriched);
+    return apiSuccess(enriched, 200, PRIVATE_NO_STORE_HEADERS);
   } catch (error) {
     console.error("Error fetching quizzes:", error);
     return apiError("حدث خطأ أثناء جلب الاختبارات", 500);
@@ -101,13 +108,24 @@ export async function GET(request: Request) {
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const parsed = createQuizSchema.safeParse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) {
+      return bodyResult.response;
+    }
+
+    const parsed = createQuizSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return apiValidationError(parsed.error.issues);
     }
 
     const data = parsed.data;
+    const sanitizedSections =
+      data.mode === "NATIVE"
+        ? sanitizeQuizSectionsPayload(data.sections)
+        : [];
 
     const placement = await resolveCurriculumPlacement({
       lessonId: data.lessonId,
@@ -121,7 +139,7 @@ export const POST = withAdminGuard(
     });
 
     if (data.mode === "NATIVE") {
-      const semantic = validateQuizSectionsSemantics(data.sections, {
+      const semantic = validateQuizSectionsSemantics(sanitizedSections, {
         strict: publish.status !== "DRAFT",
       });
       if (!semantic.valid) {
@@ -132,7 +150,7 @@ export const POST = withAdminGuard(
     const defaultVisibility = getDefaultResultVisibility(data.categoryType);
 
     const totalPoints =
-      data.mode === "NATIVE" ? calculateQuizTotalPoints(data.sections) : 0;
+      data.mode === "NATIVE" ? calculateQuizTotalPoints(sanitizedSections) : 0;
 
     const quiz = await db.$transaction(async (tx) => {
       const createdQuiz = await tx.quiz.create({
@@ -160,9 +178,9 @@ export const POST = withAdminGuard(
         },
       });
 
-      if (data.mode === "NATIVE" && data.sections.length > 0) {
-        for (let sIdx = 0; sIdx < data.sections.length; sIdx++) {
-          const sec = data.sections[sIdx];
+      if (data.mode === "NATIVE" && sanitizedSections.length > 0) {
+        for (let sIdx = 0; sIdx < sanitizedSections.length; sIdx++) {
+          const sec = sanitizedSections[sIdx];
           const createdSection = await tx.quizSection.create({
             data: {
               quizId: createdQuiz.id,
@@ -215,6 +233,8 @@ export const POST = withAdminGuard(
       });
     });
 
+    invalidateQuizPublicCache(quiz.id);
+
     await logActivity({
       action: publish.activityAction,
       entityType: "quiz",
@@ -226,7 +246,7 @@ export const POST = withAdminGuard(
         : undefined,
     });
 
-    return apiSuccess(quiz, 201);
+    return apiSuccess(quiz, 201, PRIVATE_NO_STORE_HEADERS);
   },
   { errorMessage: "حدث خطأ أثناء إنشاء الاختبار" },
 );

@@ -1,5 +1,6 @@
 "use client";
 
+import RichTextEditor from "@/components/admin/quizzes/RichTextEditor";
 import type { QuestionType, QuizOption, QuizQuestionDTO } from "@/types/quiz";
 import {
   AlertTriangle,
@@ -257,13 +258,12 @@ export default function QuestionEditor({
 
       {/* Prompt & Image */}
       <div className="space-y-2">
-        <textarea
-          dir="auto"
-          rows={2}
+        <RichTextEditor
           value={question.prompt}
-          onChange={(e) => onChange({ ...question, prompt: e.target.value })}
-          placeholder="اكتب نص السؤال هنا..."
-          className="w-full p-3 border border-gray-200 rounded-xl text-base focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
+          onChange={(val) => onChange({ ...question, prompt: val })}
+          placeholder="اكتب نص السؤال هنا (يمكنك تحديد كلمة وتنسيقها عريض أو تسطير)..."
+          minHeightClass="min-h-[76px]"
+          ariaLabel={`نص السؤال ${index + 1}`}
         />
 
         <div className="flex flex-wrap items-center gap-3">
@@ -419,15 +419,13 @@ export default function QuestionEditor({
 
       {/* Explanation */}
       <div>
-        <input
-          type="text"
-          dir="auto"
+        <RichTextEditor
           value={question.explanation || ""}
-          onChange={(e) =>
-            onChange({ ...question, explanation: e.target.value })
-          }
+          onChange={(val) => onChange({ ...question, explanation: val })}
           placeholder="تفسير الإجابة (اختياري — يظهر للطالب عند المراجعة)..."
-          className="w-full px-3 py-2 border border-gray-200 rounded-xl text-xs text-gray-700 bg-gray-50 focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] outline-none"
+          minHeightClass="min-h-[48px]"
+          compact
+          ariaLabel={`تفسير السؤال ${index + 1}`}
         />
       </div>
     </div>

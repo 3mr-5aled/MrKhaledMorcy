@@ -1,8 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
   calculateQuizTotalPoints,
+  createQuizSchema,
   getDefaultResultVisibility,
   planQuizGraphSync,
+  QUIZ_LIMITS,
+  sanitizeQuizSectionsPayload,
   validateExistingQuizForPublish,
   validateQuizSectionsSemantics,
 } from "./quizAuthoring";
@@ -279,6 +282,106 @@ describe("Quiz Authoring Module", () => {
           "b",
         ]);
       }
+    });
+
+    it("rejects whitespace-only rich HTML prompts and sanitizes imported rich text", () => {
+      expect(
+        validateQuizSectionsSemantics(
+          [
+            {
+              questions: [
+                {
+                  type: "ESSAY",
+                  prompt: "<strong>   </strong><br>",
+                  options: [],
+                  correctAnswers: [],
+                },
+              ],
+            },
+          ],
+          { strict: false },
+        ).valid,
+      ).toBe(false);
+
+      const sanitized = sanitizeQuizSectionsPayload([
+        {
+          passageText:
+            '<p>Read the <u>underlined</u> word.<script>alert(1)</script></p>',
+          needsImage: false,
+          order: 0,
+          questions: [
+            {
+              type: "SINGLE_CHOICE",
+              prompt: '<b onclick="x()">Choose</b> the answer.',
+              points: 1,
+              options: [
+                { id: "a", text: "A" },
+                { id: "b", text: "B" },
+              ],
+              correctAnswers: ["a"],
+              explanation: '<img src=x onerror=alert(1)>Because <em>grammar</em>',
+              needsImage: false,
+              isRequired: true,
+              order: 0,
+            },
+          ],
+        },
+      ]);
+
+      expect(sanitized[0].passageText).toBe("Read the <u>underlined</u> word.");
+      expect(sanitized[0].questions[0].prompt).toBe(
+        "<strong>Choose</strong> the answer.",
+      );
+      expect(sanitized[0].questions[0].explanation).toBe(
+        "Because <em>grammar</em>",
+      );
+
+      const imported = parseQuizJsonImport(
+        JSON.stringify({
+          title: "Rich Quiz",
+          sections: [
+            {
+              passageText: "The <u>pronoun</u> 'it'<script>bad()</script>",
+              questions: [
+                {
+                  type: "SINGLE_CHOICE",
+                  prompt: "What does <strong>it</strong> refer to?",
+                  options: ["cat", "dog"],
+                  correctAnswers: ["a"],
+                },
+              ],
+            },
+          ],
+        }),
+      );
+      expect(imported.success).toBe(true);
+      if (imported.success) {
+        expect(imported.data.sections[0].passageText).toBe(
+          "The <u>pronoun</u> 'it'",
+        );
+        expect(imported.data.sections[0].questions[0].prompt).toBe(
+          "What does <strong>it</strong> refer to?",
+        );
+      }
+    });
+
+    it("enforces schema payload bounds on prompt length and section counts", () => {
+      const oversizedPrompt = createQuizSchema.safeParse({
+        title: "Bounded Quiz",
+        gradeId: "g1",
+        categoryType: "EXAM",
+        sections: [
+          {
+            questions: [
+              {
+                type: "ESSAY",
+                prompt: "a".repeat(QUIZ_LIMITS.maxPromptLength + 1),
+              },
+            ],
+          },
+        ],
+      });
+      expect(oversizedPrompt.success).toBe(false);
     });
   });
 });
