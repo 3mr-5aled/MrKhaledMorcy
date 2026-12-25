@@ -15,6 +15,7 @@ import {
   AlertTriangle,
   BarChart3,
   Copy,
+  Eye,
   EyeOff,
   Globe,
   Sparkles,
@@ -332,6 +333,13 @@ export default function AdminQuizzesPage() {
                           </button>
                         ) : (
                           <>
+                            <Link
+                              href={`/admin/quizzes/${quiz.id}/preview`}
+                              className="text-amber-600 hover:text-amber-700 transition-colors"
+                              title="معاينة الاختبار قبل النشر"
+                            >
+                              <Eye className="w-5 h-5" />
+                            </Link>
                             <Link
                               href={`/admin/quizzes/${quiz.id}/edit`}
                               className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"

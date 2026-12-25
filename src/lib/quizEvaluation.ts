@@ -1,6 +1,7 @@
 import type {
   AttemptAnswerReviewDTO,
   GradingStatus,
+  NativeQuizDTO,
   PublicAttemptResultDTO,
   QuestionAccuracyStat,
   QuestionType,
@@ -606,4 +607,108 @@ export function computeQuizAnalytics(
     },
     questionStats,
   };
+}
+
+/**
+ * Pure client-safe attempt simulator for Teacher Quiz Preview.
+ * Uses the exact same grading & ResultVisibility projection as live submissions
+ * without writing anything to PostgreSQL.
+ */
+export function simulateQuizAttempt(
+  quiz: Pick<NativeQuizDTO, "id" | "title" | "resultVisibility" | "sections">,
+  answers: Record<string, StudentAnswerInput>,
+  startedAtIso: string,
+  options?: {
+    visibilityOverride?: ResultVisibility;
+    now?: Date;
+  },
+): PublicAttemptResultDTO {
+  const submittedAt = options?.now ?? new Date();
+  const startedAt = new Date(startedAtIso);
+  const timeSpentSeconds = Number.isNaN(startedAt.getTime())
+    ? 0
+    : Math.max(0, Math.round((submittedAt.getTime() - startedAt.getTime()) / 1000));
+
+  const flatQuestions = (quiz.sections ?? []).flatMap((sec, sIdx) =>
+    (sec.questions ?? []).map((q, qIdx) => ({
+      question: q,
+      id: q.id || `preview-q-${sIdx}-${qIdx}`,
+      globalOrder: sIdx * 1000 + qIdx,
+    })),
+  );
+
+  const gradedRows = flatQuestions.map(({ question, id, globalOrder }) => {
+    const input = answers[id] ?? { selectedOptions: [], textAnswer: "" };
+    const selectedOptions = input.selectedOptions ?? [];
+    const textAnswer = input.textAnswer ?? null;
+    const outcome = gradeQuestionAnswer(
+      {
+        id,
+        type: question.type,
+        points: question.points,
+        correctAnswers: question.correctAnswers ?? [],
+      },
+      { selectedOptions, textAnswer },
+    );
+
+    return {
+      id,
+      globalOrder,
+      question,
+      selectedOptions,
+      textAnswer,
+      outcome,
+    };
+  });
+
+  const totals = recalculateAttemptTotals(
+    gradedRows.map((row) => ({
+      pointsAwarded: row.outcome.pointsAwarded,
+      maxPoints: row.outcome.maxPoints,
+      isManuallyGraded: false,
+      type: row.question.type,
+      hasAcceptedAnswers: (row.question.correctAnswers ?? []).length > 0,
+    })),
+  );
+
+  return projectPublicAttemptResult({
+    quiz: {
+      id: quiz.id || "preview",
+      title: quiz.title || "معاينة الاختبار",
+      resultVisibility: options?.visibilityOverride ?? quiz.resultVisibility,
+    },
+    attempt: {
+      id: "preview-attempt",
+      attemptNumber: 1,
+      submittedAt,
+      timeSpentSeconds,
+      gradingStatus: totals.gradingStatus,
+      autoScore: totals.autoScore,
+      manualScore: totals.manualScore,
+      totalScore: totals.totalScore,
+      maxScore: totals.maxScore,
+      percentage: totals.percentage,
+      teacherFeedback: null,
+      answers: gradedRows.map((row) => ({
+        id: `preview-ans-${row.id}`,
+        questionId: row.id,
+        selectedOptions: row.selectedOptions,
+        textAnswer: row.textAnswer,
+        isCorrect: row.outcome.isCorrect,
+        pointsAwarded: row.outcome.pointsAwarded,
+        maxPoints: row.outcome.maxPoints,
+        isManuallyGraded: false,
+        feedback: null,
+        question: {
+          prompt: row.question.prompt,
+          type: row.question.type,
+          imageUrl: row.question.imageUrl ?? null,
+          options: row.question.options ?? [],
+          correctAnswers: row.question.correctAnswers ?? [],
+          explanation: row.question.explanation ?? null,
+          order: row.globalOrder,
+        },
+      })),
+    },
+  });
 }

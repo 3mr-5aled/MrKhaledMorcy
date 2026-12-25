@@ -2,6 +2,7 @@
 
 import Sidebar from "@/components/admin/Sidebar";
 import { Menu, PanelRightOpen } from "lucide-react";
+import { usePathname } from "next/navigation";
 import { useState } from "react";
 
 export default function AdminShell({
@@ -9,8 +10,17 @@ export default function AdminShell({
 }: {
   children: React.ReactNode;
 }) {
+  const pathname = usePathname();
   const [desktopOpen, setDesktopOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const isFullscreenAdminRoute = Boolean(
+    pathname?.match(/^\/admin\/quizzes\/[^\/]+\/preview$/),
+  );
+
+  if (isFullscreenAdminRoute) {
+    return <>{children}</>;
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col lg:flex-row-reverse">

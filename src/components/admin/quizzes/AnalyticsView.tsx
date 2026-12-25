@@ -4,6 +4,7 @@ import QuickActionsDropdown, {
   type QuickActionItem,
 } from "@/components/admin/QuickActionsDropdown";
 import GradingModal from "@/components/admin/quizzes/GradingModal";
+import RichTextDisplay from "@/components/quizzes/RichTextDisplay";
 import { useQuizAnalytics } from "@/hooks/useQuizAnalytics";
 import { formatEgyptDate, getTimeRemaining } from "@/lib/dateUtils";
 import { buildResultWhatsAppUrl } from "@/lib/phoneUtils";
@@ -17,6 +18,7 @@ import {
   ClipboardCheck,
   Clock,
   Copy,
+  Eye,
   EyeOff,
   FileSpreadsheet,
   Globe,
@@ -162,6 +164,12 @@ export default function AnalyticsView({
       onClick: handleCopyLink,
     },
     {
+      key: "preview",
+      label: "معاينة الاختبار",
+      icon: <Eye className="w-4 h-4" />,
+      href: `/admin/quizzes/${quizId}/preview`,
+    },
+    {
       key: "edit",
       label: "تعديل الأسئلة",
       icon: <Pencil className="w-4 h-4" />,
@@ -246,6 +254,13 @@ export default function AnalyticsView({
             )}
             <span>{copiedLink ? "تم النسخ" : "نسخ الرابط"}</span>
           </button>
+          <Link
+            href={`/admin/quizzes/${quizId}/preview`}
+            className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/30 flex items-center gap-1.5"
+          >
+            <Eye className="w-4 h-4" />
+            <span>معاينة</span>
+          </Link>
           <Link
             href={`/admin/quizzes/${quizId}/edit`}
             className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-[#1B9AAA] flex items-center gap-1.5"
@@ -587,7 +602,7 @@ export default function AnalyticsView({
                     <span className="text-[#1B9AAA] font-bold ml-1.5">
                       #{idx + 1}
                     </span>
-                    <span dir="auto">{stat.prompt}</span>
+                    <RichTextDisplay content={stat.prompt} as="span" />
                   </div>
                   <span
                     className={`px-3 py-1 rounded-full text-xs font-bold whitespace-nowrap ${

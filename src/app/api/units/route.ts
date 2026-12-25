@@ -45,8 +45,24 @@ export const POST = withAdminGuard(
     const body = await request.json();
     const validatedData = unitSchema.parse(body);
 
-    // Generate slug if not provided
-    const slug = validatedData.slug || generateSlug(validatedData.name);
+    // Generate slug if not provided (fallback to timestamp if name has only punctuation)
+    const slug =
+      validatedData.slug ||
+      generateSlug(validatedData.name) ||
+      `unit-${Date.now()}`;
+
+    const existing = await db.unit.findUnique({
+      where: {
+        gradeId_slug: {
+          gradeId: validatedData.gradeId,
+          slug,
+        },
+      },
+      select: { id: true },
+    });
+    if (existing) {
+      return apiError("توجد وحدة بهذا الاسم في نفس المرحلة بالفعل", 409);
+    }
 
     const unit = await db.unit.create({
       data: {

@@ -4,6 +4,7 @@ import QuickActionsDropdown, {
   type QuickActionItem,
 } from "@/components/admin/QuickActionsDropdown";
 import JsonImportModal from "@/components/admin/quizzes/JsonImportModal";
+import QuizPreviewShell from "@/components/admin/quizzes/QuizPreviewShell";
 import SectionEditor from "@/components/admin/quizzes/SectionEditor";
 import {
   createEmptySection,
@@ -11,6 +12,7 @@ import {
 } from "@/hooks/useQuizBuilder";
 import { getTimeRemaining, toUTC } from "@/lib/dateUtils";
 import type {
+  NativeQuizDTO,
   QuizCategoryType,
   QuizPublishStatus,
   ResultVisibility,
@@ -21,6 +23,7 @@ import {
   BarChart3,
   Check,
   Copy,
+  Eye,
   EyeOff,
   Globe,
   Loader2,
@@ -31,6 +34,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import Link from "next/link";
+import { useMemo, useState } from "react";
 
 interface QuizBuilderProps {
   quizId?: string;
@@ -48,6 +52,9 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
     isLoading,
     isSaving,
     isRegrading,
+    isCreatingUnit,
+    isCreatingLesson,
+    hasUnsavedChanges,
     copiedLink,
     attemptsCount,
     needsRegrade,
@@ -60,6 +67,8 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
     missingImagesCount,
     handleGradeChange,
     handleUnitChange,
+    createQuickUnit,
+    createQuickLesson,
     applyJsonImport,
     uploadImage,
     handleSave,
@@ -68,6 +77,55 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
     handleRegrade,
     handleCopyLink,
   } = useQuizBuilder(quizId);
+
+  const [showLivePreview, setShowLivePreview] = useState(false);
+  const [showQuickUnit, setShowQuickUnit] = useState(false);
+  const [newUnitName, setNewUnitName] = useState("");
+  const [showQuickLesson, setShowQuickLesson] = useState(false);
+  const [newLessonName, setNewLessonName] = useState("");
+
+  const handleSubmitQuickUnit = async () => {
+    const ok = await createQuickUnit(newUnitName);
+    if (ok) {
+      setNewUnitName("");
+      setShowQuickUnit(false);
+    }
+  };
+
+  const handleSubmitQuickLesson = async () => {
+    const ok = await createQuickLesson(newLessonName);
+    if (ok) {
+      setNewLessonName("");
+      setShowQuickLesson(false);
+    }
+  };
+
+  const livePreviewQuiz: NativeQuizDTO = useMemo(
+    () => ({
+      id: quizId || "draft-preview",
+      title: settings.title.trim() || "معاينة اختبار بدون عنوان",
+      description: settings.description.trim() || null,
+      mode: "NATIVE",
+      googleFormUrl: null,
+      lessonId: settings.lessonId || null,
+      unitId: settings.unitId || null,
+      gradeId: settings.gradeId || null,
+      categoryType: settings.categoryType,
+      customTitle: settings.customTitle || null,
+      duration: settings.duration ? parseInt(settings.duration, 10) || null : null,
+      order: settings.order,
+      resultVisibility: settings.resultVisibility,
+      maxAttempts: settings.maxAttempts,
+      shuffleQuestions: settings.shuffleQuestions,
+      shuffleOptions: settings.shuffleOptions,
+      totalPoints,
+      publishAt: settings.publishAt || null,
+      status: settings.status,
+      isVisible: settings.isVisible,
+      sections,
+    }),
+    [quizId, settings, sections, totalPoints],
+  );
 
   const renderStatusBadge = () => {
     if (settings.status === "PUBLISHED") {
@@ -129,8 +187,14 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
           },
         ]),
     {
+      key: "preview",
+      label: "معاينة الاختبار",
+      icon: <Eye className="w-4 h-4" />,
+      onClick: () => setShowLivePreview(true),
+    },
+    {
       key: "save",
-      label: "حفظ التعديلات",
+      label: hasUnsavedChanges ? "حفظ التعديلات *" : "حفظ التعديلات",
       icon: <Save className="w-4 h-4" />,
       onClick: () => handleSave(),
       disabled: isSaving,
@@ -181,6 +245,12 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
                 {quizId ? "تعديل الاختبار التفاعلي" : "إنشاء اختبار تفاعلي جديد"}
               </h1>
               {renderStatusBadge()}
+              {hasUnsavedChanges && (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                  <span className="w-2 h-2 rounded-full bg-amber-500 animate-pulse" />
+                  <span>تعديلات غير محفوظة — اضغط حفظ</span>
+                </span>
+              )}
             </div>
             <p className="text-xs sm:text-sm text-gray-500">
               {totalQuestions} سؤال • {totalPoints} درجة
@@ -225,6 +295,14 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
 
         {/* Desktop Full Action Bar */}
         <div className="hidden md:flex flex-wrap items-center gap-2.5">
+          <button
+            type="button"
+            onClick={() => setShowLivePreview(true)}
+            className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/30 flex items-center gap-2 transition-colors"
+          >
+            <Eye className="w-4 h-4" />
+            <span>معاينة</span>
+          </button>
           {quizId && (
             <>
               <button
@@ -260,14 +338,18 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
             type="button"
             disabled={isSaving}
             onClick={() => handleSave()}
-            className="px-5 py-2.5 border-2 border-[#1B9AAA] text-[#1B9AAA] rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/5 transition-all flex items-center gap-2 disabled:opacity-60"
+            className={`px-5 py-2.5 rounded-xl text-sm font-bold transition-all flex items-center gap-2 disabled:opacity-60 ${
+              hasUnsavedChanges
+                ? "bg-[#1B9AAA] text-white shadow-md ring-2 ring-[#FFC43D] hover:bg-[#168190]"
+                : "border-2 border-[#1B9AAA] text-[#1B9AAA] hover:bg-[#1B9AAA]/5"
+            }`}
           >
             {isSaving ? (
               <Loader2 className="w-4 h-4 animate-spin" />
             ) : (
               <Save className="w-4 h-4" />
             )}
-            <span>حفظ</span>
+            <span>{hasUnsavedChanges ? "حفظ التعديلات *" : "حفظ"}</span>
           </button>
           {settings.status !== "PUBLISHED" || !settings.isVisible ? (
             <button
@@ -393,7 +475,11 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
               </label>
               <select
                 value={settings.gradeId}
-                onChange={(e) => handleGradeChange(e.target.value)}
+                onChange={(e) => {
+                  setShowQuickUnit(false);
+                  setShowQuickLesson(false);
+                  handleGradeChange(e.target.value);
+                }}
                 className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"
               >
                 <option value="">اختر المرحلة</option>
@@ -406,12 +492,27 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1.5">
-                الوحدة (اختياري)
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-sm font-bold text-gray-700">
+                  الوحدة (اختياري)
+                </label>
+                {settings.gradeId && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickUnit((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{showQuickUnit ? "إغلاق" : "وحدة جديدة"}</span>
+                  </button>
+                )}
+              </div>
               <select
                 value={settings.unitId}
-                onChange={(e) => handleUnitChange(e.target.value)}
+                onChange={(e) => {
+                  setShowQuickLesson(false);
+                  handleUnitChange(e.target.value);
+                }}
                 disabled={!settings.gradeId}
                 className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none disabled:bg-gray-50"
               >
@@ -422,12 +523,53 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
                   </option>
                 ))}
               </select>
+              {showQuickUnit && settings.gradeId && (
+                <div className="mt-2 p-2.5 rounded-xl bg-[#1B9AAA]/5 border border-[#1B9AAA]/25 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newUnitName}
+                    onChange={(e) => setNewUnitName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSubmitQuickUnit();
+                      }
+                    }}
+                    placeholder="اسم الوحدة الجديدة (مثال: Unit 1)..."
+                    className="flex-1 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#1B9AAA]"
+                  />
+                  <button
+                    type="button"
+                    disabled={isCreatingUnit || !newUnitName.trim()}
+                    onClick={handleSubmitQuickUnit}
+                    className="px-3.5 py-2 bg-[#1B9AAA] text-white rounded-lg text-xs font-bold hover:bg-[#168190] disabled:opacity-50 flex items-center gap-1"
+                  >
+                    {isCreatingUnit ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <span>إنشاء</span>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
-              <label className="block text-sm font-bold text-gray-700 mb-1.5">
-                الدرس (اختياري)
-              </label>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block text-sm font-bold text-gray-700">
+                  الدرس (اختياري)
+                </label>
+                {settings.unitId && (
+                  <button
+                    type="button"
+                    onClick={() => setShowQuickLesson((v) => !v)}
+                    className="inline-flex items-center gap-1 text-xs font-bold text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>{showQuickLesson ? "إغلاق" : "درس جديد"}</span>
+                  </button>
+                )}
+              </div>
               <select
                 value={settings.lessonId}
                 onChange={(e) =>
@@ -443,6 +585,35 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
                   </option>
                 ))}
               </select>
+              {showQuickLesson && settings.unitId && (
+                <div className="mt-2 p-2.5 rounded-xl bg-[#1B9AAA]/5 border border-[#1B9AAA]/25 flex items-center gap-2">
+                  <input
+                    type="text"
+                    value={newLessonName}
+                    onChange={(e) => setNewLessonName(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        handleSubmitQuickLesson();
+                      }
+                    }}
+                    placeholder="اسم الدرس الجديد (مثال: Lesson 1)..."
+                    className="flex-1 px-3 py-2 bg-white border border-gray-200 rounded-lg text-sm outline-none focus:ring-2 focus:ring-[#1B9AAA]"
+                  />
+                  <button
+                    type="button"
+                    disabled={isCreatingLesson || !newLessonName.trim()}
+                    onClick={handleSubmitQuickLesson}
+                    className="px-3.5 py-2 bg-[#1B9AAA] text-white rounded-lg text-xs font-bold hover:bg-[#168190] disabled:opacity-50 flex items-center gap-1"
+                  >
+                    {isCreatingLesson ? (
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    ) : (
+                      <span>إنشاء</span>
+                    )}
+                  </button>
+                </div>
+              )}
             </div>
 
             <div>
@@ -658,6 +829,14 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
         <JsonImportModal
           onImport={applyJsonImport}
           onClose={() => setShowJsonModal(false)}
+        />
+      )}
+
+      {showLivePreview && (
+        <QuizPreviewShell
+          quiz={livePreviewQuiz}
+          hasUnsavedChanges={hasUnsavedChanges}
+          onClose={() => setShowLivePreview(false)}
         />
       )}
     </div>

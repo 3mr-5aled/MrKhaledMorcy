@@ -12,7 +12,7 @@ import type {
   ResultVisibility,
 } from "@/types/quiz";
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 export interface QuizBuilderSettings {
   title: string;
@@ -123,6 +123,8 @@ export function useQuizBuilder(quizId?: string) {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [isRegrading, setIsRegrading] = useState(false);
+  const [isCreatingUnit, setIsCreatingUnit] = useState(false);
+  const [isCreatingLesson, setIsCreatingLesson] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [needsRegrade, setNeedsRegrade] = useState(false);
@@ -130,6 +132,59 @@ export function useQuizBuilder(quizId?: string) {
   const [activeTab, setActiveTab] = useState<"questions" | "settings">(
     "questions",
   );
+  const [savedSnapshot, setSavedSnapshot] = useState<string | null>(null);
+
+  const currentSnapshot = useMemo(
+    () => JSON.stringify({ settings, sections }),
+    [settings, sections],
+  );
+  const hasUnsavedChanges =
+    !isLoading && savedSnapshot !== null && currentSnapshot !== savedSnapshot;
+
+  // Warn teacher before closing/refreshing OR navigating via in-app links with unsaved edits
+  useEffect(() => {
+    if (!hasUnsavedChanges) return;
+
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+
+    const handleDocumentClick = (e: MouseEvent) => {
+      if (
+        e.defaultPrevented ||
+        e.button !== 0 ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.shiftKey ||
+        e.altKey
+      ) {
+        return;
+      }
+      const target = e.target as HTMLElement | null;
+      const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
+      if (!anchor || anchor.target === "_blank" || anchor.hasAttribute("download")) {
+        return;
+      }
+      const href = anchor.getAttribute("href");
+      if (!href || href.startsWith("#")) return;
+
+      const nextUrl = new URL(anchor.href, window.location.href);
+      if (nextUrl.href === window.location.href) return;
+
+      if (!window.confirm("لديك تعديلات غير محفوظة. هل تريد المغادرة بدون حفظ؟")) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    };
+
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    document.addEventListener("click", handleDocumentClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      document.removeEventListener("click", handleDocumentClick, true);
+    };
+  }, [hasUnsavedChanges]);
 
   useEffect(() => {
     const load = async () => {
@@ -159,7 +214,7 @@ export function useQuizBuilder(quizId?: string) {
             setLessons(await lRes.json());
           }
 
-          setSettings({
+          const loadedSettings: QuizBuilderSettings = {
             title: q.title || "",
             description: q.description || "",
             gradeId: resolvedGradeId,
@@ -176,11 +231,27 @@ export function useQuizBuilder(quizId?: string) {
             status: q.status || "DRAFT",
             isVisible: q.isVisible ?? true,
             order: q.order ?? 0,
-          });
+          };
+          const loadedSections =
+            Array.isArray(q.sections) && q.sections.length > 0
+              ? normalizeLoadedSections(q.sections)
+              : [createEmptySection(0)];
 
-          if (Array.isArray(q.sections) && q.sections.length > 0) {
-            setSections(normalizeLoadedSections(q.sections));
-          }
+          setSettings(loadedSettings);
+          setSections(loadedSections);
+          setSavedSnapshot(
+            JSON.stringify({
+              settings: loadedSettings,
+              sections: loadedSections,
+            }),
+          );
+        } else {
+          setSavedSnapshot(
+            JSON.stringify({
+              settings: defaultSettings,
+              sections: [createEmptySection(0)],
+            }),
+          );
         }
       } catch (err) {
         showToast.error(
@@ -226,6 +297,91 @@ export function useQuizBuilder(quizId?: string) {
     } catch {
       showToast.error("حدث خطأ أثناء جلب الدروس");
     }
+  };
+
+  const postQuickCurriculumItem = async (params: {
+    endpoint: string;
+    body: Record<string, unknown>;
+    setBusy: (v: boolean) => void;
+    fallbackError: string;
+    onCreated: (created: { id: string; name: string }) => void;
+    successMessage: (name: string) => string;
+  }): Promise<boolean> => {
+    params.setBusy(true);
+    try {
+      const res = await fetch(params.endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(params.body),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || params.fallbackError);
+      }
+      params.onCreated({ id: data.id, name: data.name });
+      showToast.success(params.successMessage(data.name));
+      return true;
+    } catch (err) {
+      showToast.error(
+        err instanceof Error ? err.message : params.fallbackError,
+      );
+      return false;
+    } finally {
+      params.setBusy(false);
+    }
+  };
+
+  const createQuickUnit = async (rawName: string): Promise<boolean> => {
+    const name = rawName.trim();
+    if (!settings.gradeId) {
+      showToast.error("اختر المرحلة الدراسية أولاً");
+      return false;
+    }
+    if (!name) {
+      showToast.error("يرجى إدخال اسم الوحدة");
+      return false;
+    }
+
+    return postQuickCurriculumItem({
+      endpoint: "/api/units",
+      body: { name, gradeId: settings.gradeId, order: units.length },
+      setBusy: setIsCreatingUnit,
+      fallbackError: "حدث خطأ أثناء إنشاء الوحدة",
+      onCreated: (created) => {
+        setUnits((prev) => [...prev, created]);
+        setLessons([]);
+        setSettings((prev) => ({
+          ...prev,
+          unitId: created.id,
+          lessonId: "",
+        }));
+      },
+      successMessage: (n) => `تم إنشاء الوحدة "${n}" وتحديدها بنجاح`,
+    });
+  };
+
+  const createQuickLesson = async (rawName: string): Promise<boolean> => {
+    const name = rawName.trim();
+    if (!settings.unitId) {
+      showToast.error("اختر الوحدة أولاً");
+      return false;
+    }
+    if (!name) {
+      showToast.error("يرجى إدخال اسم الدرس");
+      return false;
+    }
+
+    return postQuickCurriculumItem({
+      endpoint: "/api/lessons",
+      body: { name, unitId: settings.unitId, order: lessons.length },
+      setBusy: setIsCreatingLesson,
+      fallbackError: "حدث خطأ أثناء إنشاء الدرس",
+      onCreated: (created) => {
+        setLessons((prev) => [...prev, created]);
+        setSettings((prev) => ({ ...prev, lessonId: created.id }));
+      },
+      successMessage: (n) => `تم إنشاء الدرس "${n}" وتحديده بنجاح`,
+    });
   };
 
   const applyJsonImport = (imported: ParsedQuizImport) => {
@@ -409,10 +565,11 @@ export function useQuizBuilder(quizId?: string) {
       }
 
       if (!quizId) {
+        setSavedSnapshot(currentSnapshot);
         router.push(`/admin/quizzes/${data.id}/edit`);
       } else {
-        setSettings((prev) => ({
-          ...prev,
+        const nextSettings: QuizBuilderSettings = {
+          ...effectiveSettings,
           status: data.status || effectiveSettings.status,
           isVisible:
             data.isVisible !== undefined
@@ -421,10 +578,17 @@ export function useQuizBuilder(quizId?: string) {
           publishAt: data.publishAt
             ? formatForDateTimeInput(data.publishAt)
             : "",
-        }));
-        if (Array.isArray(data.sections) && data.sections.length > 0) {
-          setSections(normalizeLoadedSections(data.sections));
-        }
+        };
+        const nextSections =
+          Array.isArray(data.sections) && data.sections.length > 0
+            ? normalizeLoadedSections(data.sections)
+            : sections;
+
+        setSettings(nextSettings);
+        setSections(nextSections);
+        setSavedSnapshot(
+          JSON.stringify({ settings: nextSettings, sections: nextSections }),
+        );
         if (data.needsRegrade) {
           setNeedsRegrade(true);
         }
@@ -506,6 +670,9 @@ export function useQuizBuilder(quizId?: string) {
     isLoading,
     isSaving,
     isRegrading,
+    isCreatingUnit,
+    isCreatingLesson,
+    hasUnsavedChanges,
     copiedLink,
     attemptsCount,
     needsRegrade,
@@ -518,6 +685,8 @@ export function useQuizBuilder(quizId?: string) {
     missingImagesCount,
     handleGradeChange,
     handleUnitChange,
+    createQuickUnit,
+    createQuickLesson,
     applyJsonImport,
     uploadImage,
     handleSave,

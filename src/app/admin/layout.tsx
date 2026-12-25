@@ -1,4 +1,5 @@
 import AdminShell from "@/components/admin/AdminShell";
+import { isAdminSession } from "@/lib/apiResponse";
 import { authOptions } from "@/lib/auth";
 import { Metadata } from "next";
 import { getServerSession } from "next-auth/next";
@@ -16,7 +17,7 @@ export default async function AdminLayout({
 }) {
   const session = await getServerSession(authOptions);
 
-  if (!session) {
+  if (!isAdminSession(session)) {
     redirect("/gatekeeper");
   }
 

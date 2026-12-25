@@ -8,6 +8,7 @@ import {
   projectPublicAttemptResult,
   recalculateAttemptTotals,
   sanitizeQuizForCaller,
+  simulateQuizAttempt,
 } from "./quizEvaluation";
 
 describe("Quiz Evaluation Module", () => {
@@ -421,6 +422,120 @@ describe("Quiz Evaluation Module", () => {
         correctCount: 1,
         accuracyRate: 50,
       });
+    });
+  });
+
+  describe("simulateQuizAttempt (Teacher Quiz Preview)", () => {
+    const previewQuiz = {
+      id: "draft-1",
+      title: "Unit 1 Preview",
+      resultVisibility: "IMMEDIATE_WITH_ANSWERS" as const,
+      sections: [
+        {
+          order: 0,
+          questions: [
+            {
+              id: "q1",
+              type: "SINGLE_CHOICE" as const,
+              prompt: "Choose the <strong>correct</strong> verb.",
+              points: 2,
+              options: [
+                { id: "a", text: "go" },
+                { id: "b", text: "went" },
+              ],
+              correctAnswers: ["b"],
+              explanation: "Past simple is <u>went</u>.",
+              isRequired: true,
+              order: 0,
+            },
+            {
+              id: "q2",
+              type: "MULTIPLE_CHOICE" as const,
+              prompt: "Choose TWO synonyms of <u>ancient</u>.",
+              points: 2,
+              options: [
+                { id: "a", text: "very old" },
+                { id: "b", text: "modern" },
+                { id: "c", text: "antique" },
+              ],
+              correctAnswers: ["a", "c"],
+              isRequired: true,
+              order: 1,
+            },
+            {
+              id: "q3",
+              type: "SHORT_ANSWER" as const,
+              prompt: "Complete with the past of go.",
+              points: 1,
+              options: [],
+              correctAnswers: ["went"],
+              isRequired: true,
+              order: 2,
+            },
+            {
+              id: "q4",
+              type: "ESSAY" as const,
+              prompt: "Write a paragraph.",
+              points: 5,
+              options: [],
+              correctAnswers: [],
+              isRequired: true,
+              order: 3,
+            },
+          ],
+        },
+      ],
+    };
+
+    it("grades all 4 question types locally (including MULTIPLE_CHOICE partial credit & ESSAY pending review) across all 3 ResultVisibility policies", () => {
+      const startedAt = "2026-12-26T00:00:00.000Z";
+      const now = new Date("2026-12-26T00:02:30.000Z");
+      const sampleAnswers = {
+        q1: { selectedOptions: ["b"] }, // 2 / 2
+        q2: { selectedOptions: ["a"] }, // 1 / 2 partial credit
+        q3: { textAnswer: "  WENT! " }, // 1 / 1 normalized match
+        q4: { textAnswer: "My essay" }, // 0 / 5 pending manual review
+      };
+
+      const withAnswers = simulateQuizAttempt(
+        previewQuiz,
+        sampleAnswers,
+        startedAt,
+        { now },
+      );
+
+      expect(withAnswers.attemptId).toBe("preview-attempt");
+      expect(withAnswers.timeSpentSeconds).toBe(150);
+      expect(withAnswers.autoScore).toBe(4);
+      expect(withAnswers.maxScore).toBe(10);
+      expect(withAnswers.percentage).toBe(40);
+      expect(withAnswers.gradingStatus).toBe("PENDING_REVIEW");
+      expect(withAnswers.answers).toHaveLength(4);
+      expect(withAnswers.answers?.[0].prompt).toBe(
+        "Choose the <strong>correct</strong> verb.",
+      );
+      expect(withAnswers.answers?.[1].pointsAwarded).toBe(1);
+      expect(withAnswers.answers?.[2].isCorrect).toBe(true);
+      expect(withAnswers.answers?.[3].isCorrect).toBeNull();
+
+      const scoreOnly = simulateQuizAttempt(
+        previewQuiz,
+        sampleAnswers,
+        startedAt,
+        { visibilityOverride: "IMMEDIATE_SCORE_ONLY", now },
+      );
+      expect(scoreOnly.totalScore).toBe(4);
+      expect(scoreOnly.maxScore).toBe(10);
+      expect(scoreOnly.answers).toBeUndefined();
+
+      const hidden = simulateQuizAttempt(
+        previewQuiz,
+        sampleAnswers,
+        startedAt,
+        { visibilityOverride: "AFTER_MANUAL_RELEASE", now },
+      );
+      expect(hidden.totalScore).toBeUndefined();
+      expect(hidden.answers).toBeUndefined();
     });
   });
 });
