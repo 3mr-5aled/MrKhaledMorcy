@@ -76,7 +76,7 @@ function QuizzesContent() {
         setQuizzes([]);
         return;
       }
-      const res = await fetch(`/api/quizzes?${query}`);
+      const res = await fetch(`/api/quiz-public/quizzes?${query}`);
       const data = await res.json();
 
       const publishedQuizzes = Array.isArray(data)

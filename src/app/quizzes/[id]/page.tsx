@@ -31,7 +31,7 @@ export default function QuizPage() {
 
   const fetchQuiz = async () => {
     try {
-      const res = await fetch(`/api/quizzes/${params.id}`);
+      const res = await fetch(`/api/quiz-public/quizzes/${params.id}`);
       if (!res.ok) {
         throw new Error("لم يتم العثور على الاختبار");
       }

@@ -6,6 +6,13 @@ import { ZodError, type ZodIssue } from "zod";
 export const ADMIN_ROLES = ["ADMIN", "SUPER_ADMIN"] as const;
 export type AdminRole = (typeof ADMIN_ROLES)[number];
 
+/** Shared byte caps for JSON API request bodies. */
+export const REQUEST_BODY_LIMITS = {
+  smallPublic: 4_096, // 4 KB (eligibility, session code redeem)
+  quizAttempt: 262_144, // 256 KB (student attempt submission)
+  adminPayload: 1_048_576, // 1 MB (admin quiz authoring payloads)
+} as const;
+
 export interface SessionLike {
   user?: {
     id?: string | null;
@@ -25,16 +32,90 @@ export interface AdminSession {
 }
 
 /** Returns a typed 200/201 JSON response. */
-export function apiSuccess<T>(data: T, status: 200 | 201 = 200): NextResponse {
-  return NextResponse.json(data, { status });
+export function apiSuccess<T>(
+  data: T,
+  status: 200 | 201 = 200,
+  headers?: HeadersInit,
+): NextResponse {
+  return NextResponse.json(data, { status, ...(headers ? { headers } : {}) });
 }
 
 /** Returns a JSON error response. */
 export function apiError(
   message: string,
-  status: 400 | 401 | 403 | 404 | 409 | 500 = 500,
+  status: 400 | 401 | 403 | 404 | 409 | 413 | 500 = 500,
 ): NextResponse {
   return NextResponse.json({ error: message }, { status });
+}
+
+/**
+ * Reads and parses a JSON request body while enforcing a hard byte limit.
+ * Guards against oversized payload DoS attacks (including chunked requests without Content-Length).
+ */
+export async function readBoundedJson<T = unknown>(
+  request: Request,
+  maxBytes: number,
+): Promise<
+  { ok: true; data: T } | { ok: false; response: NextResponse }
+> {
+  const contentLengthHeader = request.headers.get("content-length");
+  if (contentLengthHeader) {
+    const declaredLength = Number(contentLengthHeader);
+    if (Number.isFinite(declaredLength) && declaredLength > maxBytes) {
+      return {
+        ok: false,
+        response: apiError("حجم البيانات المرسلة أكبر من الحد المسموح", 413),
+      };
+    }
+  }
+
+  let rawText = "";
+  if (request.body) {
+    const reader = request.body.getReader();
+    const decoder = new TextDecoder();
+    let totalBytes = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        totalBytes += value.byteLength;
+        if (totalBytes > maxBytes) {
+          await reader.cancel().catch(() => {});
+          return {
+            ok: false,
+            response: apiError(
+              "حجم البيانات المرسلة أكبر من الحد المسموح",
+              413,
+            ),
+          };
+        }
+        rawText += decoder.decode(value, { stream: true });
+      }
+      rawText += decoder.decode();
+    } catch {
+      return {
+        ok: false,
+        response: apiError("تعذر قراءة البيانات المرسلة", 400),
+      };
+    }
+  } else {
+    rawText = await request.text();
+    if (new TextEncoder().encode(rawText).byteLength > maxBytes) {
+      return {
+        ok: false,
+        response: apiError("حجم البيانات المرسلة أكبر من الحد المسموح", 413),
+      };
+    }
+  }
+
+  try {
+    return { ok: true, data: JSON.parse(rawText) as T };
+  } catch {
+    return {
+      ok: false,
+      response: apiError("صيغة البيانات المرسلة غير صالحة", 400),
+    };
+  }
 }
 
 /** Returns a 400 response using the first Zod issue message. */

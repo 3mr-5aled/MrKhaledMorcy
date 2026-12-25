@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { z } from "zod";
 import {
   isAdminSession,
+  readBoundedJson,
   requireAdminSession,
   withAdminGuard,
   withCronGuard,
@@ -193,6 +194,60 @@ describe("Route Guard (apiResponse)", () => {
       );
       expect(res.status).toBe(200);
       expect(await res.json()).toEqual({ published: 3 });
+    });
+  });
+
+  describe("readBoundedJson", () => {
+    it("parses valid JSON within the byte cap", async () => {
+      const req = new Request("http://localhost/api/test", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ hello: "world" }),
+      });
+      const res = await readBoundedJson<{ hello: string }>(req, 1024);
+      expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.data).toEqual({ hello: "world" });
+      }
+    });
+
+    it("returns 413 when body exceeds byte cap (with or without Content-Length)", async () => {
+      const largeBody = JSON.stringify({ pad: "x".repeat(500) });
+      const reqWithHeader = new Request("http://localhost/api/test", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "content-length": String(largeBody.length),
+        },
+        body: largeBody,
+      });
+      const res1 = await readBoundedJson(reqWithHeader, 128);
+      expect(res1.ok).toBe(false);
+      if (!res1.ok) {
+        expect(res1.response.status).toBe(413);
+      }
+
+      const streamReq = new Request("http://localhost/api/test", {
+        method: "POST",
+        body: largeBody,
+      });
+      const res2 = await readBoundedJson(streamReq, 128);
+      expect(res2.ok).toBe(false);
+      if (!res2.ok) {
+        expect(res2.response.status).toBe(413);
+      }
+    });
+
+    it("returns 400 on malformed JSON", async () => {
+      const req = new Request("http://localhost/api/test", {
+        method: "POST",
+        body: "{bad json",
+      });
+      const res = await readBoundedJson(req, 1024);
+      expect(res.ok).toBe(false);
+      if (!res.ok) {
+        expect(res.response.status).toBe(400);
+      }
     });
   });
 });

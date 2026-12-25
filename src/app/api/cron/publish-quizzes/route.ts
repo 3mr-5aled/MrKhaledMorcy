@@ -1,5 +1,6 @@
 import { apiSuccess, withCronGuard } from "@/lib/apiResponse";
 import { publishDueContent } from "@/lib/contentPublishing";
+import { invalidateQuizPublicCache } from "@/lib/publicQuizCache";
 
 const handlePublishQuizzes = withCronGuard(
   async () => {
@@ -13,6 +14,8 @@ const handlePublishQuizzes = withCronGuard(
         timestamp: result.timestamp,
       });
     }
+
+    invalidateQuizPublicCache(result.items.map((q) => q.id));
 
     console.log("Published quizzes:", {
       count: result.published,
