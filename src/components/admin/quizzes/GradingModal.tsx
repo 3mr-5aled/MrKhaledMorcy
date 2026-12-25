@@ -1,9 +1,10 @@
 "use client";
 
+import QuizAnswerReviewItem from "@/components/quizzes/QuizAnswerReviewItem";
 import { isQuestionManualGrading } from "@/lib/quizEvaluation";
 import showToast from "@/lib/toast";
 import type { QuestionType, QuizOption } from "@/types/quiz";
-import { CheckCircle2, Loader2, Save, X, XCircle } from "lucide-react";
+import { Loader2, Save, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 interface GradingModalProps {
@@ -200,113 +201,74 @@ export default function GradingModal({
                 };
 
                 return (
-                  <div
+                  <QuizAnswerReviewItem
                     key={ans.id}
-                    className={`rounded-2xl border p-4 space-y-3 ${
-                      isManual
-                        ? "border-[#1B9AAA]/40 bg-[#1B9AAA]/5"
-                        : "border-gray-200 bg-white"
-                    }`}
-                  >
-                    <div className="flex items-start justify-between gap-2">
-                      <div className="font-bold text-gray-900 text-sm sm:text-base">
-                        <span className="text-[#1B9AAA] ml-1.5">
-                          س{idx + 1}:
-                        </span>
-                        <span dir="auto">{prompt}</span>
-                      </div>
-                      <span className="text-xs font-bold px-2.5 py-1 rounded-full bg-gray-100 text-gray-700 whitespace-nowrap">
-                        {ans.pointsAwarded} / {ans.maxPoints}
-                      </span>
-                    </div>
-
-                    {(qType === "SINGLE_CHOICE" || qType === "MULTIPLE_CHOICE") && (
-                      <div className="space-y-1.5 text-sm">
-                        {options.map((opt) => {
-                          const picked = ans.selectedOptions.includes(opt.id);
-                          const correct = correctAnswers.includes(opt.id);
-                          return (
-                            <div
-                              key={opt.id}
-                              className={`px-3 py-2 rounded-xl border flex items-center justify-between ${
-                                correct
-                                  ? "bg-[#06D6A0]/10 border-[#06D6A0]"
-                                  : picked
-                                    ? "bg-[#EF476F]/10 border-[#EF476F]"
-                                    : "bg-gray-50 border-gray-200"
-                              }`}
-                            >
-                              <span dir="auto">{opt.text}</span>
-                              {picked &&
-                                (correct ? (
-                                  <CheckCircle2 className="w-4 h-4 text-[#06D6A0]" />
-                                ) : (
-                                  <XCircle className="w-4 h-4 text-[#EF476F]" />
-                                ))}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-
-                    {(qType === "SHORT_ANSWER" || qType === "ESSAY") && (
-                      <div className="p-3 bg-white rounded-xl border border-gray-200 text-sm whitespace-pre-wrap" dir="auto">
-                        {ans.textAnswer || (
-                          <span className="text-gray-400">لم يجب الطالب</span>
-                        )}
-                      </div>
-                    )}
-
-                    {isManual && (
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-200/70">
-                        <div>
-                          <label className="block text-xs font-bold text-gray-600 mb-1">
-                            الدرجة (من {ans.maxPoints})
-                          </label>
-                          <input
-                            type="number"
-                            min={0}
-                            max={ans.maxPoints}
-                            step={0.5}
-                            value={currentGrade.pointsAwarded}
-                            onChange={(e) =>
-                              setGrades((prev) => ({
-                                ...prev,
-                                [ans.id]: {
-                                  ...currentGrade,
-                                  pointsAwarded: Math.min(
-                                    ans.maxPoints,
-                                    Math.max(0, Number(e.target.value) || 0),
-                                  ),
-                                },
-                              }))
-                            }
-                            className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-sm font-bold outline-none focus:ring-2 focus:ring-[#1B9AAA]"
-                          />
+                    questionNumber={idx + 1}
+                    answer={{
+                      prompt,
+                      type: qType,
+                      options,
+                      selectedOptions: ans.selectedOptions,
+                      textAnswer: ans.textAnswer,
+                      isCorrect: ans.isCorrect,
+                      pointsAwarded: ans.pointsAwarded,
+                      maxPoints: ans.maxPoints,
+                      correctAnswers,
+                    }}
+                    variant="grading"
+                    highlightManual={isManual}
+                    footerSlot={
+                      isManual ? (
+                        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-2 border-t border-gray-200/70">
+                          <div>
+                            <label className="block text-xs font-bold text-gray-600 mb-1">
+                              الدرجة (من {ans.maxPoints})
+                            </label>
+                            <input
+                              type="number"
+                              min={0}
+                              max={ans.maxPoints}
+                              step={0.5}
+                              value={currentGrade.pointsAwarded}
+                              onChange={(e) =>
+                                setGrades((prev) => ({
+                                  ...prev,
+                                  [ans.id]: {
+                                    ...currentGrade,
+                                    pointsAwarded: Math.min(
+                                      ans.maxPoints,
+                                      Math.max(0, Number(e.target.value) || 0),
+                                    ),
+                                  },
+                                }))
+                              }
+                              className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-sm font-bold outline-none focus:ring-2 focus:ring-[#1B9AAA]"
+                            />
+                          </div>
+                          <div className="sm:col-span-2">
+                            <label className="block text-xs font-bold text-gray-600 mb-1">
+                              ملاحظة على الإجابة (اختياري)
+                            </label>
+                            <input
+                              type="text"
+                              value={currentGrade.feedback}
+                              onChange={(e) =>
+                                setGrades((prev) => ({
+                                  ...prev,
+                                  [ans.id]: {
+                                    ...currentGrade,
+                                    feedback: e.target.value,
+                                  },
+                                }))
+                              }
+                              placeholder="أحسنت، انتبه لزمن الجملة..."
+                              className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-sm outline-none focus:ring-2 focus:ring-[#1B9AAA]"
+                            />
+                          </div>
                         </div>
-                        <div className="sm:col-span-2">
-                          <label className="block text-xs font-bold text-gray-600 mb-1">
-                            ملاحظة على الإجابة (اختياري)
-                          </label>
-                          <input
-                            type="text"
-                            value={currentGrade.feedback}
-                            onChange={(e) =>
-                              setGrades((prev) => ({
-                                ...prev,
-                                [ans.id]: {
-                                  ...currentGrade,
-                                  feedback: e.target.value,
-                                },
-                              }))
-                            }
-                            placeholder="أحسنت، انتبه لزمن الجملة..."
-                            className="w-full px-3 py-2 border border-gray-200 rounded-xl bg-white text-sm outline-none focus:ring-2 focus:ring-[#1B9AAA]"
-                          />
-                        </div>
-                      </div>
-                    )}
-                  </div>
+                      ) : undefined
+                    }
+                  />
                 );
               })}
 

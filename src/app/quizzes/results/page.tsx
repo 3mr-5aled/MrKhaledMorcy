@@ -1,5 +1,6 @@
 "use client";
 
+import QuizAnswerReviewItem from "@/components/quizzes/QuizAnswerReviewItem";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import type { PublicAttemptResultDTO } from "@/types/quiz";
 import {
@@ -12,7 +13,6 @@ import {
   EyeOff,
   Loader2,
   Search,
-  XCircle,
 } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
@@ -341,93 +341,18 @@ function ResultsContent() {
                                   </span>
                                 </div>
                               ) : (
-                                visibleItems.map(({ ans, originalIndex }) => (
-                                  <div
-                                    key={ans.id}
-                                    className="mt-3 p-3.5 rounded-xl bg-gray-50 border border-gray-200 space-y-2 text-sm"
-                                  >
-                                    <div className="flex items-start justify-between gap-2">
-                                      <div className="font-bold text-gray-900">
-                                        <span className="text-[#1B9AAA] ml-1">
-                                          س{originalIndex}:
-                                        </span>
-                                        <span dir="auto">{ans.prompt}</span>
-                                      </div>
-                                      <span className="text-xs font-bold px-2 py-0.5 rounded-full bg-white border border-gray-200 whitespace-nowrap">
-                                        {ans.pointsAwarded} / {ans.maxPoints}
-                                      </span>
-                                    </div>
-
-                                    {(ans.type === "SINGLE_CHOICE" ||
-                                      ans.type === "MULTIPLE_CHOICE") && (
-                                      <div className="space-y-1.5">
-                                        {ans.options.map((opt) => {
-                                          const picked =
-                                            ans.selectedOptions.includes(
-                                              opt.id,
-                                            );
-                                          const correct =
-                                            ans.correctAnswers?.includes(
-                                              opt.id,
-                                            );
-                                          return (
-                                            <div
-                                              key={opt.id}
-                                              className={`px-3 py-2 rounded-lg border flex items-center justify-between text-xs sm:text-sm ${
-                                                correct
-                                                  ? "bg-[#06D6A0]/10 border-[#06D6A0] font-semibold"
-                                                  : picked
-                                                    ? "bg-[#EF476F]/10 border-[#EF476F]"
-                                                    : "bg-white border-gray-200"
-                                              }`}
-                                            >
-                                              <span dir="auto">{opt.text}</span>
-                                              {correct ? (
-                                                <CheckCircle2 className="w-4 h-4 text-[#06D6A0]" />
-                                              ) : picked ? (
-                                                <XCircle className="w-4 h-4 text-[#EF476F]" />
-                                              ) : null}
-                                            </div>
-                                          );
-                                        })}
-                                      </div>
-                                    )}
-
-                                    {(ans.type === "SHORT_ANSWER" ||
-                                      ans.type === "ESSAY") && (
-                                      <div className="space-y-1.5">
-                                        <div
-                                          dir="auto"
-                                          className="p-2.5 bg-white rounded-lg border border-gray-200"
-                                        >
-                                          {ans.textAnswer || "لم يتم الإجابة"}
-                                        </div>
-                                        {ans.correctAnswers &&
-                                          ans.correctAnswers.length > 0 && (
-                                            <div className="text-xs text-emerald-800 font-semibold">
-                                              الإجابة النموذجية:{" "}
-                                              <span dir="auto">
-                                                {ans.correctAnswers.join(" / ")}
-                                              </span>
-                                            </div>
-                                          )}
-                                      </div>
-                                    )}
-
-                                    {ans.feedback && (
-                                      <div className="text-xs text-[#1B9AAA] font-semibold">
-                                        تعليق المستر: {ans.feedback}
-                                      </div>
-                                    )}
-
-                                    {ans.explanation && (
-                                      <div className="text-xs text-amber-900 bg-amber-50 p-2 rounded-lg">
-                                        التفسير:{" "}
-                                        <span dir="auto">{ans.explanation}</span>
-                                      </div>
-                                    )}
-                                  </div>
-                                ))
+                                <div className="mt-3 space-y-3">
+                                  {visibleItems.map(
+                                    ({ ans, originalIndex }) => (
+                                      <QuizAnswerReviewItem
+                                        key={ans.id}
+                                        questionNumber={originalIndex}
+                                        answer={ans}
+                                        variant="compact"
+                                      />
+                                    ),
+                                  )}
+                                </div>
                               )}
                             </>
                           );
