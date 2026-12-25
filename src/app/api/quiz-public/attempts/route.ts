@@ -1,6 +1,13 @@
-import { apiError, apiSuccess, apiValidationError } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  apiValidationError,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
+import { validateEgyptianPhone } from "@/lib/phoneUtils";
+import { QUIZ_LIMITS } from "@/lib/quizAuthoring";
 import {
   evaluateQuizEligibility,
   gradeQuestionAnswer,
@@ -12,42 +19,80 @@ import type { Prisma } from "@prisma/client";
 import { z } from "zod";
 
 const submitAttemptSchema = z.object({
-  quizId: z.string().min(1, "معرف الاختبار مطلوب"),
-  name: z.string().trim().min(2, "يرجى كتابة اسمك بالكامل"),
-  phone: z.string().min(1, "رقم التليفون مطلوب"),
-  parentPhone: z.string().optional().nullable(),
-  startedAt: z.string().datetime().optional().nullable(),
+  quizId: z
+    .string()
+    .min(1, "معرف الاختبار مطلوب")
+    .max(64, "معرف الاختبار غير صالح"),
+  name: z
+    .string()
+    .trim()
+    .min(2, "يرجى كتابة اسمك بالكامل")
+    .max(QUIZ_LIMITS.maxStudentNameLength, "الاسم طويل جداً"),
+  phone: z.string().min(1, "رقم التليفون مطلوب").max(32, "رقم التليفون طويل جداً"),
+  parentPhone: z
+    .string()
+    .max(32, "رقم ولي الأمر طويل جداً")
+    .optional()
+    .nullable(),
+  startedAt: z.string().datetime("توقيت البداية غير صالح").optional().nullable(),
   answers: z
     .array(
       z.object({
-        questionId: z.string().min(1),
-        selectedOptions: z.array(z.string()).optional().default([]),
-        textAnswer: z.string().optional().nullable(),
+        questionId: z
+          .string()
+          .min(1, "معرف السؤال مطلوب")
+          .max(64, "معرف السؤال غير صالح"),
+        selectedOptions: z
+          .array(z.string().max(64, "معرف الاختيار غير صالح"))
+          .max(QUIZ_LIMITS.maxSelectedOptions, "عدد الاختيارات المحددة يتجاوز الحد المسموح")
+          .optional()
+          .default([]),
+        textAnswer: z
+          .string()
+          .max(
+            QUIZ_LIMITS.maxTextAnswerLength,
+            "الإجابة النصية تجاوزت الحد المسموح",
+          )
+          .optional()
+          .nullable(),
       }),
     )
+    .max(QUIZ_LIMITS.maxAttemptAnswers, "عدد الإجابات يتجاوز الحد المسموح")
     .default([]),
 });
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const parsed = submitAttemptSchema.safeParse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.quizAttempt,
+    );
+    if (!bodyResult.ok) {
+      return bodyResult.response;
+    }
+
+    const parsed = submitAttemptSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return apiValidationError(parsed.error.issues);
     }
 
     const data = parsed.data;
-    const normalizedPhone = normalizeEgyptianPhone(data.phone);
-    if (!normalizedPhone) {
-      return apiError("يرجى إدخال رقم موبايل مصري صحيح (11 رقم يبدأ بـ 01)", 400);
+    const phoneCheck = validateEgyptianPhone(data.phone, "رقم موبايل الطالب");
+    if (!phoneCheck.ok) {
+      return apiError(phoneCheck.error, 400);
     }
+    const normalizedPhone = phoneCheck.normalized;
 
     let normalizedParentPhone: string | null = null;
     if (data.parentPhone && data.parentPhone.trim() !== "") {
-      normalizedParentPhone = normalizeEgyptianPhone(data.parentPhone);
-      if (!normalizedParentPhone) {
-        return apiError("رقم واتساب ولي الأمر غير صحيح (يجب أن يبدأ بـ 01)", 400);
+      const parentCheck = validateEgyptianPhone(
+        data.parentPhone,
+        "رقم واتساب ولي الأمر",
+      );
+      if (!parentCheck.ok) {
+        return apiError(parentCheck.error, 400);
       }
+      normalizedParentPhone = parentCheck.normalized;
     }
 
     const quiz = await db.quiz.findUnique({

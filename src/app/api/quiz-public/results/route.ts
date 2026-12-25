@@ -1,6 +1,6 @@
 import { apiError, apiSuccess } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
+import { validateEgyptianPhone } from "@/lib/phoneUtils";
 import {
   computeParticipantAveragePercentage,
   projectPublicAttemptResult,
@@ -10,11 +10,12 @@ export async function GET(request: Request) {
   try {
     const { searchParams } = new URL(request.url);
     const rawPhone = searchParams.get("phone") || "";
-    const normalizedPhone = normalizeEgyptianPhone(rawPhone);
+    const phoneCheck = validateEgyptianPhone(rawPhone, "رقم الموبايل");
 
-    if (!normalizedPhone) {
-      return apiError("يرجى إدخال رقم موبايل مصري صحيح (11 رقم يبدأ بـ 01)", 400);
+    if (!phoneCheck.ok) {
+      return apiError(phoneCheck.error, 400);
     }
+    const normalizedPhone = phoneCheck.normalized;
 
     const participant = await db.quizParticipant.findUnique({
       where: { phone: normalizedPhone },

@@ -18,6 +18,11 @@ export interface QuizOption {
   imageUrl?: string | null;
 }
 
+export interface StoredQuizAnswer {
+  selectedOptions: string[];
+  textAnswer: string;
+}
+
 export interface QuizQuestionDTO {
   id?: string;
   sectionId?: string;

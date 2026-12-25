@@ -1,26 +1,49 @@
-import { apiError, apiSuccess, apiValidationError } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  apiValidationError,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
+import { validateEgyptianPhone } from "@/lib/phoneUtils";
 import { evaluateQuizEligibility } from "@/lib/quizEvaluation";
 import { z } from "zod";
 
 const checkSchema = z.object({
-  quizId: z.string().min(1, "معرف الاختبار مطلوب"),
-  phone: z.string().min(1, "رقم التليفون مطلوب"),
+  quizId: z
+    .string()
+    .min(1, "معرف الاختبار مطلوب")
+    .max(64, "معرف الاختبار غير صالح"),
+  phone: z
+    .string()
+    .min(1, "رقم التليفون مطلوب")
+    .max(32, "رقم التليفون طويل جداً"),
 });
 
 export async function POST(request: Request) {
   try {
-    const body = await request.json();
-    const parsed = checkSchema.safeParse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.smallPublic,
+    );
+    if (!bodyResult.ok) {
+      return bodyResult.response;
+    }
+
+    const parsed = checkSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return apiValidationError(parsed.error.issues);
     }
 
-    const normalizedPhone = normalizeEgyptianPhone(parsed.data.phone);
-    if (!normalizedPhone) {
-      return apiError("يرجى إدخال رقم موبايل مصري صحيح (11 رقم يبدأ بـ 01)", 400);
+    const phoneCheck = validateEgyptianPhone(
+      parsed.data.phone,
+      "رقم موبايل الطالب",
+    );
+    if (!phoneCheck.ok) {
+      return apiError(phoneCheck.error, 400);
     }
+    const normalizedPhone = phoneCheck.normalized;
 
     const quiz = await db.quiz.findUnique({
       where: { id: parsed.data.quizId },

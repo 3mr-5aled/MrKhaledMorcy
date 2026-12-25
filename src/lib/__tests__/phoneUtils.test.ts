@@ -4,6 +4,7 @@ import {
   buildResultWhatsAppUrl,
   normalizeEgyptianPhone,
   toWhatsAppEgyptNumber,
+  validateEgyptianPhone,
 } from "../phoneUtils";
 
 describe("normalizeEgyptianPhone", () => {
@@ -39,6 +40,33 @@ describe("normalizeEgyptianPhone", () => {
     assert.equal(normalizeEgyptianPhone("0101234567"), null);
     assert.equal(normalizeEgyptianPhone("010123456789"), null);
     assert.equal(normalizeEgyptianPhone("not-a-phone"), null);
+  });
+
+  it("distinguishes too-short, too-long, and invalid-prefix phone errors", () => {
+    const tooLong = validateEgyptianPhone("010123456789", "رقم واتساب ولي الأمر");
+    assert.equal(tooLong.ok, false);
+    if (!tooLong.ok) {
+      assert.equal(tooLong.reason, "TOO_LONG");
+      assert.equal(tooLong.digitCount, 12);
+      assert.match(tooLong.error, /12/);
+      assert.match(tooLong.error, /11/);
+    }
+
+    const tooShort = validateEgyptianPhone("010123456", "رقم واتساب ولي الأمر");
+    assert.equal(tooShort.ok, false);
+    if (!tooShort.ok) {
+      assert.equal(tooShort.reason, "TOO_SHORT");
+      assert.equal(tooShort.digitCount, 9);
+      assert.match(tooShort.error, /9/);
+    }
+
+    const badPrefix = validateEgyptianPhone("01312345678", "رقم واتساب ولي الأمر");
+    assert.equal(badPrefix.ok, false);
+    if (!badPrefix.ok) {
+      assert.equal(badPrefix.reason, "INVALID_PREFIX");
+      assert.match(badPrefix.error, /010/);
+      assert.match(badPrefix.error, /015/);
+    }
   });
 });
 
