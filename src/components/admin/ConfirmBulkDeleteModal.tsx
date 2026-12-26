@@ -20,8 +20,14 @@ interface ConfirmBulkDeleteModalProps {
   isDeleting: boolean;
 }
 
-export default function ConfirmBulkDeleteModal({
-  isOpen,
+export default function ConfirmBulkDeleteModal(
+  props: ConfirmBulkDeleteModalProps,
+) {
+  if (!props.isOpen) return null;
+  return <ConfirmBulkDeleteModalContent {...props} />;
+}
+
+function ConfirmBulkDeleteModalContent({
   onClose,
   onConfirm,
   files,
@@ -29,8 +35,6 @@ export default function ConfirmBulkDeleteModal({
 }: ConfirmBulkDeleteModalProps) {
   const [reason, setReason] = useState("");
   const [understood, setUnderstood] = useState(false);
-
-  if (!isOpen) return null;
 
   const totalSize = files.reduce((sum, file) => sum + file.size, 0);
   const orphanedCount = files.filter((f) => f.isOrphaned).length;
