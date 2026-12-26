@@ -60,7 +60,7 @@ export function useCrudPage<T extends CrudItem, F extends object>(
       const res = await fetch(`${apiPath}${queryParams}`);
       if (!res.ok) throw new Error();
       const data = await res.json();
-      setItems(data);
+      setItems(Array.isArray(data) ? data : []);
     } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
     } finally {
@@ -69,20 +69,44 @@ export function useCrudPage<T extends CrudItem, F extends object>(
   };
 
   useEffect(() => {
-    fetchItems();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    let active = true;
+    void (async () => {
+      try {
+        const res = await fetch(`${apiPath}${queryParams}`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (active) {
+          setItems(Array.isArray(data) ? data : []);
+        }
+      } catch {
+        if (active) {
+          showToast.error("حدث خطأ أثناء جلب البيانات");
+        }
+      } finally {
+        if (active) {
+          setIsLoading(false);
+        }
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [apiPath, queryParams]);
 
   const handleDelete = async (id: string) => {
     try {
-      await showToast.promise(
-        fetch(`${apiPath}/${id}`, { method: "DELETE" }),
-        {
-          loading: "جاري الحذف...",
-          success: `تم حذف ${entityLabel}`,
-          error: `فشل حذف ${entityLabel}`,
-        },
-      );
+      const deleteRequest = async () => {
+        const res = await fetch(`${apiPath}/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          throw new Error(`فشل حذف ${entityLabel}`);
+        }
+      };
+
+      await showToast.promise(deleteRequest(), {
+        loading: "جاري الحذف...",
+        success: `تم حذف ${entityLabel}`,
+        error: `فشل حذف ${entityLabel}`,
+      });
       await fetchItems();
       setDeleteConfirm({ show: false, id: null });
     } catch (error) {

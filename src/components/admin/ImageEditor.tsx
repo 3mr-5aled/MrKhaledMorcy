@@ -8,6 +8,8 @@ interface ImageEditorProps {
   onCancel: () => void;
 }
 
+const MIN_CROP_SIZE = 5;
+
 export default function ImageEditor({
   imageUrl,
   onSave,
@@ -15,6 +17,7 @@ export default function ImageEditor({
 }: ImageEditorProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [image, setImage] = useState<HTMLImageElement | null>(null);
+  const [canvasDim, setCanvasDim] = useState(400);
   const [rotation, setRotation] = useState(0);
   const [zoom, setZoom] = useState(1);
   const [brightness, setBrightness] = useState(100);
@@ -40,7 +43,7 @@ export default function ImageEditor({
     img.src = imageUrl;
   }, [imageUrl]);
 
-  // Draw image on canvas
+  // Draw clean image on canvas (crop rectangle is rendered as a CSS overlay, never baked into pixels)
   useEffect(() => {
     if (!image || !canvasRef.current) return;
 
@@ -48,23 +51,21 @@ export default function ImageEditor({
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Set canvas size to be responsive (50vh max height, 50vw max width)
-    const maxSize = Math.min(window.innerWidth * 0.5, window.innerHeight * 0.5);
+    const maxSize = Math.max(
+      240,
+      Math.round(Math.min(window.innerWidth * 0.5, window.innerHeight * 0.5)),
+    );
     canvas.width = maxSize;
     canvas.height = maxSize;
+    setCanvasDim(maxSize);
 
-    // Clear canvas
     ctx.clearRect(0, 0, canvas.width, canvas.height);
-
-    // Save context state
     ctx.save();
 
-    // Apply transformations
     ctx.translate(canvas.width / 2, canvas.height / 2);
     ctx.rotate((rotation * Math.PI) / 180);
     ctx.scale(zoom, zoom);
 
-    // Calculate image dimensions to fit canvas
     const aspectRatio = image.width / image.height;
     let drawWidth = canvas.width;
     let drawHeight = canvas.height;
@@ -75,10 +76,7 @@ export default function ImageEditor({
       drawWidth = canvas.height * aspectRatio;
     }
 
-    // Apply brightness and contrast filters
     ctx.filter = `brightness(${brightness}%) contrast(${contrast}%)`;
-
-    // Draw image centered
     ctx.drawImage(
       image,
       -drawWidth / 2,
@@ -88,86 +86,111 @@ export default function ImageEditor({
     );
 
     ctx.restore();
+  }, [image, rotation, zoom, brightness, contrast]);
 
-    // Draw crop rectangle if cropping
-    if (crop && !isCropping) {
-      ctx.strokeStyle = "#3b82f6";
-      ctx.lineWidth = 2;
-      ctx.setLineDash([5, 5]);
-      ctx.strokeRect(crop.x, crop.y, crop.width, crop.height);
-      ctx.setLineDash([]);
-    }
-  }, [image, rotation, zoom, brightness, contrast, crop, isCropping]);
+  const toCanvasCoords = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return null;
+    const scaleX = canvas.width / rect.width;
+    const scaleY = canvas.height / rect.height;
+    const x = Math.min(
+      canvas.width,
+      Math.max(0, (e.clientX - rect.left) * scaleX),
+    );
+    const y = Math.min(
+      canvas.height,
+      Math.max(0, (e.clientY - rect.top) * scaleY),
+    );
+    return { x, y };
+  };
 
-  // Handle mouse events for cropping
   const handleMouseDown = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const point = toCanvasCoords(e);
+    if (!point) return;
     setIsCropping(true);
-    setCropStart({ x, y });
+    setCropStart(point);
+    setCrop(null);
   };
 
   const handleMouseMove = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (!isCropping || !cropStart || !canvasRef.current) return;
-    const rect = canvasRef.current.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    if (!isCropping || !cropStart) return;
+    const point = toCanvasCoords(e);
+    if (!point) return;
 
     setCrop({
-      x: Math.min(cropStart.x, x),
-      y: Math.min(cropStart.y, y),
-      width: Math.abs(x - cropStart.x),
-      height: Math.abs(y - cropStart.y),
+      x: Math.min(cropStart.x, point.x),
+      y: Math.min(cropStart.y, point.y),
+      width: Math.abs(point.x - cropStart.x),
+      height: Math.abs(point.y - cropStart.y),
     });
   };
 
   const handleMouseUp = () => {
     setIsCropping(false);
+    setCrop((prev) =>
+      prev && prev.width >= MIN_CROP_SIZE && prev.height >= MIN_CROP_SIZE
+        ? prev
+        : null,
+    );
   };
 
-  // Apply crop
   const applyCrop = () => {
-    if (!crop || !canvasRef.current) return;
+    if (
+      !crop ||
+      crop.width < MIN_CROP_SIZE ||
+      crop.height < MIN_CROP_SIZE ||
+      !canvasRef.current
+    ) {
+      setCrop(null);
+      return;
+    }
 
     const canvas = canvasRef.current;
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
-    // Create a temporary canvas for the cropped image
+    const sx = Math.max(0, Math.floor(crop.x));
+    const sy = Math.max(0, Math.floor(crop.y));
+    const sw = Math.min(canvas.width - sx, Math.floor(crop.width));
+    const sh = Math.min(canvas.height - sy, Math.floor(crop.height));
+    if (sw < MIN_CROP_SIZE || sh < MIN_CROP_SIZE) {
+      setCrop(null);
+      return;
+    }
+
     const tempCanvas = document.createElement("canvas");
     const tempCtx = tempCanvas.getContext("2d");
     if (!tempCtx) return;
 
-    tempCanvas.width = crop.width;
-    tempCanvas.height = crop.height;
+    tempCanvas.width = sw;
+    tempCanvas.height = sh;
 
-    // Copy the cropped region
-    const imageData = ctx.getImageData(crop.x, crop.y, crop.width, crop.height);
+    const imageData = ctx.getImageData(sx, sy, sw, sh);
     tempCtx.putImageData(imageData, 0, 0);
 
-    // Create new image from cropped canvas
+    // Reset ALL baked transforms (rotation/brightness/contrast/zoom) so they are not applied twice
     const croppedImg = new Image();
     croppedImg.onload = () => {
       setImage(croppedImg);
       setCrop(null);
+      setRotation(0);
       setZoom(1);
+      setBrightness(100);
+      setContrast(100);
     };
     croppedImg.src = tempCanvas.toDataURL();
   };
 
-  // Reset crop
   const resetCrop = () => {
     setCrop(null);
   };
 
-  // Rotate image
   const rotateImage = (degrees: number) => {
     setRotation((prev) => (prev + degrees) % 360);
   };
 
-  // Reset all adjustments
   const resetAll = () => {
     setRotation(0);
     setZoom(1);
@@ -176,7 +199,6 @@ export default function ImageEditor({
     setCrop(null);
   };
 
-  // Save edited image
   const handleSave = () => {
     if (!canvasRef.current) return;
 
@@ -191,21 +213,39 @@ export default function ImageEditor({
     );
   };
 
+  const hasValidCrop =
+    Boolean(crop) &&
+    (crop?.width ?? 0) >= MIN_CROP_SIZE &&
+    (crop?.height ?? 0) >= MIN_CROP_SIZE;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 p-4 overflow-y-auto">
       <div className="w-full max-w-2xl my-4 rounded-lg bg-white p-4 max-h-[90vh] overflow-y-auto">
         <h3 className="mb-3 text-lg font-bold text-gray-900">تعديل الصورة</h3>
 
-        {/* Canvas */}
+        {/* Canvas + Separate CSS Crop Overlay */}
         <div className="mb-3 flex justify-center">
-          <canvas
-            ref={canvasRef}
-            className="cursor-crosshair border-2 border-gray-300 rounded max-w-full h-auto"
-            onMouseDown={handleMouseDown}
-            onMouseMove={handleMouseMove}
-            onMouseUp={handleMouseUp}
-            onMouseLeave={handleMouseUp}
-          />
+          <div className="relative inline-block max-w-full">
+            <canvas
+              ref={canvasRef}
+              className="cursor-crosshair border-2 border-gray-300 rounded max-w-full h-auto block"
+              onMouseDown={handleMouseDown}
+              onMouseMove={handleMouseMove}
+              onMouseUp={handleMouseUp}
+              onMouseLeave={handleMouseUp}
+            />
+            {crop && canvasDim > 0 && (
+              <div
+                className="pointer-events-none absolute border-2 border-dashed border-blue-500 bg-blue-500/10"
+                style={{
+                  left: `${(crop.x / canvasDim) * 100}%`,
+                  top: `${(crop.y / canvasDim) * 100}%`,
+                  width: `${(crop.width / canvasDim) * 100}%`,
+                  height: `${(crop.height / canvasDim) * 100}%`,
+                }}
+              />
+            )}
+          </div>
         </div>
 
         {/* Controls */}
@@ -216,12 +256,14 @@ export default function ImageEditor({
               التدوير:
             </label>
             <button
+              type="button"
               onClick={() => rotateImage(-90)}
               className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
             >
               ↶ 90°
             </button>
             <button
+              type="button"
               onClick={() => rotateImage(90)}
               className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
             >
@@ -259,7 +301,7 @@ export default function ImageEditor({
               min="50"
               max="150"
               value={brightness}
-              onChange={(e) => setBrightness(parseInt(e.target.value))}
+              onChange={(e) => setBrightness(parseInt(e.target.value, 10))}
               className="flex-1"
             />
             <span className="w-16 text-sm text-gray-600">{brightness}%</span>
@@ -275,25 +317,27 @@ export default function ImageEditor({
               min="50"
               max="150"
               value={contrast}
-              onChange={(e) => setContrast(parseInt(e.target.value))}
+              onChange={(e) => setContrast(parseInt(e.target.value, 10))}
               className="flex-1"
             />
             <span className="w-16 text-sm text-gray-600">{contrast}%</span>
           </div>
 
           {/* Crop controls */}
-          {crop && (
+          {hasValidCrop && (
             <div className="flex items-center gap-4">
               <label className="w-24 text-sm font-medium text-gray-700">
                 القص:
               </label>
               <button
+                type="button"
                 onClick={applyCrop}
                 className="rounded bg-green-500 px-4 py-2 text-white hover:bg-green-600"
               >
                 تطبيق القص
               </button>
               <button
+                type="button"
                 onClick={resetCrop}
                 className="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
               >
@@ -306,18 +350,21 @@ export default function ImageEditor({
         {/* Action buttons */}
         <div className="mt-6 flex justify-end gap-2">
           <button
+            type="button"
             onClick={resetAll}
             className="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
           >
             إعادة تعيين
           </button>
           <button
+            type="button"
             onClick={onCancel}
             className="rounded bg-gray-500 px-4 py-2 text-white hover:bg-gray-600"
           >
             إلغاء
           </button>
           <button
+            type="button"
             onClick={handleSave}
             className="rounded bg-blue-500 px-4 py-2 text-white hover:bg-blue-600"
           >

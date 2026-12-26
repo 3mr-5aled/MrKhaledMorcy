@@ -334,22 +334,22 @@ export default function AnswerForm({
                       : ".jpg,.jpeg,.png,.gif,.webp"
                   }
                   multiple={formData.type === "IMAGE"}
-                  onChange={(e) => {
+                  onChange={async (e) => {
                     const files = e.target.files;
                     if (files && files.length > 0) {
-                      // For IMAGE type, upload multiple files
+                      const fileList = Array.from(files);
+                      e.target.value = "";
+                      // Upload sequentially so progress and form state stay consistent
                       if (formData.type === "IMAGE") {
-                        Array.from(files).forEach((file) =>
-                          onFileUpload(file),
-                        );
+                        for (const file of fileList) {
+                          await onFileUpload(file);
+                        }
                       } else {
-                        // For PDF, upload single file
-                        onFileUpload(files[0]);
+                        await onFileUpload(fileList[0]);
                       }
                     }
                   }}
                   className="hidden"
-                  required={!formData.url && formData.images.length === 0}
                   disabled={
                     !selectedGrade || !selectedUnit || uploadProgress > 0
                   }
@@ -486,8 +486,18 @@ export default function AnswerForm({
                         <button
                           type="button"
                           onClick={async () => {
+                            const isSavedOnServer =
+                              editingAnswer?.url === formData.url;
+                            if (isSavedOnServer) {
+                              // Defer physical deletion until the admin saves the edit so Cancel stays safe
+                              setFormData((prev) => ({ ...prev, url: "" }));
+                              showToast.success(
+                                "تم إزالة الملف (سيُحذف نهائياً عند حفظ التعديلات)",
+                              );
+                              return;
+                            }
+
                             try {
-                              // Delete the physical file from server
                               const response = await fetch(
                                 `/api/upload?path=${encodeURIComponent(formData.url)}`,
                                 { method: "DELETE" },
@@ -497,7 +507,6 @@ export default function AnswerForm({
                                 throw new Error("فشل حذف الملف");
                               }
 
-                              // Clear the URL from form state
                               setFormData((prev) => ({ ...prev, url: "" }));
                               showToast.success("تم حذف الملف بنجاح");
                             } catch (error) {
@@ -552,7 +561,10 @@ export default function AnswerForm({
                                 className="w-full h-full object-cover"
                                 title="اضغط للعرض بالحجم الكامل"
                                 onError={(e) => {
-                                  // Fallback to main image if thumbnail fails
+                                  if (e.currentTarget.dataset.fallbackApplied) {
+                                    return;
+                                  }
+                                  e.currentTarget.dataset.fallbackApplied = "1";
                                   e.currentTarget.src = imagePath;
                                 }}
                               />
@@ -591,6 +603,26 @@ export default function AnswerForm({
                                 type="button"
                                 onClick={async (e) => {
                                   e.stopPropagation();
+                                  const isSavedOnServer = Boolean(
+                                    editingAnswer?.images?.includes(imagePath),
+                                  );
+                                  if (isSavedOnServer) {
+                                    // Defer storage deletion until Save so Cancel never breaks live answers
+                                    setFormData((prev) => ({
+                                      ...prev,
+                                      images: prev.images.filter(
+                                        (_, i) => i !== index,
+                                      ),
+                                      thumbnails: prev.thumbnails.filter(
+                                        (_, i) => i !== index,
+                                      ),
+                                    }));
+                                    showToast.success(
+                                      "تم إزالة الصورة (ستُحذف نهائياً عند حفظ التعديلات)",
+                                    );
+                                    return;
+                                  }
+
                                   try {
                                     const response = await fetch(
                                       `/api/upload?path=${encodeURIComponent(imagePath)}`,

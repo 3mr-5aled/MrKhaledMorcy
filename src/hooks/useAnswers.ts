@@ -1,5 +1,6 @@
 "use client";
 
+import { egyptWallClockDateToUTC, toEgyptTime } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { toSafeYouTubeEmbedUrl } from "@/lib/urlSafety";
 import type { Answer, AnswerFormData, Grade, Lesson, Unit } from "@/types/entities";
@@ -141,10 +142,11 @@ export function useAnswers() {
     uploadFormData.append("unitId", selectedUnit);
     uploadFormData.append("type", formData.type === "PDF" ? "pdf" : "image");
 
+    let progressInterval: ReturnType<typeof setInterval> | null = null;
     try {
-      setUploadProgress(0);
+      setUploadProgress(10);
 
-      const progressInterval = setInterval(() => {
+      progressInterval = setInterval(() => {
         setUploadProgress((prev) => Math.min(prev + 10, 90));
       }, 200);
 
@@ -153,14 +155,13 @@ export function useAnswers() {
         body: uploadFormData,
       });
 
-      clearInterval(progressInterval);
-      setUploadProgress(100);
-
       const data = await res.json();
 
       if (!res.ok) {
         throw new Error(data.error || "فشل رفع الملف");
       }
+
+      setUploadProgress(100);
 
       if (formData.type === "IMAGE") {
         setFormData((prev) => ({
@@ -176,10 +177,15 @@ export function useAnswers() {
       }
 
       showToast.success("تم رفع الملف بنجاح");
-      setTimeout(() => setUploadProgress(0), 1000);
-    } catch (error: any) {
+    } catch (error: unknown) {
+      const msg =
+        error instanceof Error ? error.message : "حدث خطأ أثناء رفع الملف";
+      showToast.error(msg);
+    } finally {
+      if (progressInterval) {
+        clearInterval(progressInterval);
+      }
       setUploadProgress(0);
-      showToast.error(error.message || "حدث خطأ أثناء رفع الملف");
     }
   };
 
@@ -218,12 +224,13 @@ export function useAnswers() {
         ? `/api/answers/${editingAnswer.id}`
         : "/api/answers";
 
-      const { thumbnails, ...dataToSubmit } = formData;
       const submitData = {
-        ...dataToSubmit,
+        ...formData,
         unitId: selectedUnit || null,
         gradeId: selectedGrade || null,
-        publishAt: formData.publishAt ? formData.publishAt.toISOString() : null,
+        publishAt: formData.publishAt
+          ? egyptWallClockDateToUTC(formData.publishAt)?.toISOString() ?? null
+          : null,
       };
 
       const res = await fetch(url, {
@@ -258,14 +265,18 @@ export function useAnswers() {
 
   const handleDelete = async (id: string) => {
     try {
-      await showToast.promise(
-        fetch(`/api/answers/${id}`, { method: "DELETE" }),
-        {
-          loading: "جاري الحذف...",
-          success: "تم حذف الإجابة بنجاح",
-          error: "فشل حذف الإجابة",
-        },
-      );
+      const deleteRequest = async () => {
+        const res = await fetch(`/api/answers/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          throw new Error("فشل حذف الإجابة");
+        }
+      };
+
+      await showToast.promise(deleteRequest(), {
+        loading: "جاري الحذف...",
+        success: "تم حذف الإجابة بنجاح",
+        error: "فشل حذف الإجابة",
+      });
       fetchData();
       setDeleteConfirm({ show: false, id: null });
     } catch (error) {
@@ -309,7 +320,7 @@ export function useAnswers() {
       categoryType: answer.categoryType,
       customTitle: answer.customTitle || "",
       order: answer.order || 0,
-      publishAt: answer.publishAt ? new Date(answer.publishAt) : null,
+      publishAt: answer.publishAt ? toEgyptTime(answer.publishAt) : null,
       status: answer.status || "DRAFT",
       isVisible: answer.isVisible !== undefined ? answer.isVisible : true,
     });

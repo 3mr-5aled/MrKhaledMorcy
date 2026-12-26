@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState, useMemo } from "react";
+import { formatForDateTimeInput, toUTC } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { isHttpUrl } from "@/lib/urlSafety";
 
@@ -87,9 +88,7 @@ function getErrorMessage(error: unknown, fallback: string) {
 }
 
 function formatForInput(date: string) {
-  const value = new Date(date);
-  const local = new Date(value.getTime() - value.getTimezoneOffset() * 60000);
-  return local.toISOString().slice(0, 16);
+  return formatForDateTimeInput(date);
 }
 
 export function useSessions() {
@@ -250,12 +249,18 @@ export function useSessions() {
       }
     }
 
+    const utcDateTime = toUTC(formData.sessionDateTime);
+    if (!utcDateTime || Number.isNaN(utcDateTime.getTime())) {
+      showToast.error("ميعاد الحصة غير صالح");
+      return;
+    }
+
     const payload = {
       ...formData,
       description: formData.description || null,
       whatsappLink: formData.whatsappLink || null,
       durationMinutes: Number(formData.durationMinutes),
-      sessionDateTime: new Date(formData.sessionDateTime).toISOString(),
+      sessionDateTime: utcDateTime.toISOString(),
     };
 
     try {

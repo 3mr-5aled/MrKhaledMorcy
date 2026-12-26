@@ -45,6 +45,16 @@ export function toUTC(date: Date | string | null): Date | null {
 }
 
 /**
+ * Convert a DatePicker wall-clock Date (whose local Y/M/D/H/m components represent
+ * Egypt wall-clock time regardless of the admin's browser timezone) into a UTC Date.
+ */
+export function egyptWallClockDateToUTC(date: Date | null): Date | null {
+  if (!date || Number.isNaN(date.getTime())) return null;
+  const wallClock = format(date, "yyyy-MM-dd'T'HH:mm:ss");
+  return fromZonedTime(wallClock, EGYPT_TZ);
+}
+
+/**
  * Format date in Egypt timezone for display
  */
 export function formatEgyptDate(

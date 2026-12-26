@@ -73,15 +73,19 @@ export function useStudents() {
 
       if (studentsResponse.ok) {
         const studentsData = await studentsResponse.json();
-        const sorted = [...studentsData].sort(
-          (a: Student, b: Student) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        const safeStudents = Array.isArray(studentsData) ? studentsData : [];
+        const sorted = [...safeStudents].sort(
+          (a: Student, b: Student) =>
+            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
         );
         setStudents(sorted);
+        const maxPage = Math.max(1, Math.ceil(sorted.length / studentsPerPage));
+        setCurrentPage((prev) => Math.min(prev, maxPage));
       }
 
       if (gradesResponse.ok) {
         const gradesData = await gradesResponse.json();
-        setGrades(gradesData);
+        setGrades(Array.isArray(gradesData) ? gradesData : []);
       }
     } catch (error) {
       console.error("Error fetching data:", error);
@@ -175,11 +179,16 @@ export function useStudents() {
 
   const handleDelete = async (ids: string[]) => {
     try {
-      const promises = ids.map((id) =>
-        fetch(`/api/students/${id}`, { method: "DELETE" }),
-      );
+      const deleteRequests = async () => {
+        const responses = await Promise.all(
+          ids.map((id) => fetch(`/api/students/${id}`, { method: "DELETE" })),
+        );
+        if (responses.some((res) => !res.ok)) {
+          throw new Error("فشل حذف بعض الطلاب");
+        }
+      };
 
-      await showToast.promise(Promise.all(promises), {
+      await showToast.promise(deleteRequests(), {
         loading: "جاري الحذف...",
         success: `تم حذف ${ids.length} طالب`,
         error: "فشل حذف بعض الطلاب",

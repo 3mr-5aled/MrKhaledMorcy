@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { egyptWallClockDateToUTC, toEgyptTime } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { isSafeGoogleFormUrl } from "@/lib/urlSafety";
 
@@ -174,7 +175,9 @@ export function useQuizzes() {
       gradeId: formData.gradeId || null,
       customTitle:
         formData.categoryType === "OTHER" ? formData.customTitle : null,
-      publishAt: formData.publishAt ? formData.publishAt.toISOString() : null,
+      publishAt: formData.publishAt
+        ? egyptWallClockDateToUTC(formData.publishAt)?.toISOString() ?? null
+        : null,
     };
 
     try {
@@ -252,7 +255,7 @@ export function useQuizzes() {
       customTitle: quiz.customTitle || "",
       duration: quiz.duration,
       order: quiz.order,
-      publishAt: quiz.publishAt ? new Date(quiz.publishAt) : null,
+      publishAt: quiz.publishAt ? toEgyptTime(quiz.publishAt) : null,
       status: quiz.status,
       isVisible: quiz.isVisible,
     });
