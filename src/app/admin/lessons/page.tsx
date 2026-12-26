@@ -1,7 +1,10 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
-import { GradeNavigationRail } from "@/components/admin/curriculum/GradeNavigationRail";
+import {
+  GradeNavigationRail,
+  MasterDetailLayout,
+} from "@/components/admin/navigation";
 import { LessonFormModal } from "@/components/admin/lessons/LessonFormModal";
 import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
 import { useCrudPage } from "@/hooks/useCrudPage";
@@ -580,20 +583,22 @@ function AdminLessonsPageInner() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Shared Stage/Grade Navigation Rail with Pinned Grades */}
-        <GradeNavigationRail
-          grades={grades}
-          selectedGradeId={selectedGradeId}
-          onSelectGrade={handleSelectGrade}
-          getCount={getLessonCountForGrade}
-          totalCount={lessons.length}
-          pinnedIds={pinnedIds}
-          onTogglePin={togglePin}
-        />
-
-        {/* Main Workspace (8 cols) */}
-        <div className="lg:col-span-8 space-y-5">
+      <MasterDetailLayout
+        activeScopeLabel={selectedGrade?.name || "جميع المراحل"}
+        rail={
+          <GradeNavigationRail
+            grades={grades}
+            selectedGradeId={selectedGradeId}
+            onSelectGrade={handleSelectGrade}
+            getCount={getLessonCountForGrade}
+            totalCount={lessons.length}
+            pinnedIds={pinnedIds}
+            onTogglePin={togglePin}
+          />
+        }
+      >
+        {/* Main Workspace */}
+        <div className="space-y-5">
           {selectedGrade ? (
             <div className="space-y-4">
               {/* Selected Grade Header + Quick-Add Lesson targeting any Unit */}
@@ -988,7 +993,7 @@ function AdminLessonsPageInner() {
             </div>
           )}
         </div>
-      </div>
+      </MasterDetailLayout>
 
       {showModal && (
         <LessonFormModal

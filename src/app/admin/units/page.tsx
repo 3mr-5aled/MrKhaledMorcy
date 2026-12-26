@@ -1,7 +1,10 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
-import { GradeNavigationRail } from "@/components/admin/curriculum/GradeNavigationRail";
+import {
+  GradeNavigationRail,
+  MasterDetailLayout,
+} from "@/components/admin/navigation";
 import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
 import { UnitFormModal } from "@/components/admin/units/UnitFormModal";
 import { useCrudPage } from "@/hooks/useCrudPage";
@@ -482,22 +485,24 @@ function AdminUnitsPageInner() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Shared Stage/Grade Navigation Rail with Pinned Grades */}
-        <GradeNavigationRail
-          grades={grades}
-          selectedGradeId={selectedGradeId}
-          onSelectGrade={setSelectedGradeId}
-          getCount={(gradeId) =>
-            units.filter((u) => u.gradeId === gradeId).length
-          }
-          totalCount={units.length}
-          pinnedIds={pinnedIds}
-          onTogglePin={togglePin}
-        />
-
-        {/* Main Workspace (8 cols) */}
-        <div className="lg:col-span-8 space-y-5">
+      <MasterDetailLayout
+        activeScopeLabel={selectedGrade?.name || "جميع المراحل"}
+        rail={
+          <GradeNavigationRail
+            grades={grades}
+            selectedGradeId={selectedGradeId}
+            onSelectGrade={setSelectedGradeId}
+            getCount={(gradeId) =>
+              units.filter((u) => u.gradeId === gradeId).length
+            }
+            totalCount={units.length}
+            pinnedIds={pinnedIds}
+            onTogglePin={togglePin}
+          />
+        }
+      >
+        {/* Main Workspace */}
+        <div className="space-y-5">
           {selectedGrade ? (
             <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
               {/* Selected Grade Header */}
@@ -703,7 +708,7 @@ function AdminUnitsPageInner() {
             </div>
           )}
         </div>
-      </div>
+      </MasterDetailLayout>
 
       {showModal && (
         <UnitFormModal

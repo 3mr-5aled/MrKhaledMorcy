@@ -2,7 +2,10 @@
 
 import ImageEditor from "@/components/admin/ImageEditor";
 import PageHeader from "@/components/admin/PageHeader";
-import { GradeNavigationRail } from "@/components/admin/curriculum/GradeNavigationRail";
+import {
+  GradeNavigationRail,
+  MasterDetailLayout,
+} from "@/components/admin/navigation";
 import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
 import StudentForm from "@/components/admin/students/StudentForm";
 import { usePinnedGrades } from "@/hooks/usePinnedGrades";
@@ -256,23 +259,27 @@ export default function AdminStudentsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* Shared Stage/Grade Rail with Pinned Grades */}
-        <GradeNavigationRail
-          grades={entityGrades}
-          selectedGradeId={selectedGradeId}
-          onSelectGrade={(gid) => {
-            setSelectedGradeId(gid);
-            setCurrentPage(1);
-          }}
-          getCount={(gid) => students.filter((s) => s.gradeId === gid).length}
-          totalCount={students.length}
-          pinnedIds={pinnedIds}
-          onTogglePin={togglePin}
-        />
-
-        {/* Main Leaderboard Panel (8 cols) */}
-        <section className="lg:col-span-8 bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+      <MasterDetailLayout
+        activeScopeLabel={selectedGrade?.name || "جميع المراحل"}
+        rail={
+          <GradeNavigationRail
+            grades={entityGrades}
+            selectedGradeId={selectedGradeId}
+            onSelectGrade={(gid) => {
+              setSelectedGradeId(gid);
+              setCurrentPage(1);
+            }}
+            getCount={(gid) =>
+              students.filter((s) => s.gradeId === gid).length
+            }
+            totalCount={students.length}
+            pinnedIds={pinnedIds}
+            onTogglePin={togglePin}
+          />
+        }
+      >
+        {/* Main Leaderboard Panel */}
+        <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
           {/* Panel Header */}
           <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-100">
             <div className="flex items-center gap-3 min-w-0">
@@ -567,7 +574,7 @@ export default function AdminStudentsPage() {
             </div>
           )}
         </section>
-      </div>
+      </MasterDetailLayout>
 
       {/* Add / Edit Modal */}
       {showModal && (
