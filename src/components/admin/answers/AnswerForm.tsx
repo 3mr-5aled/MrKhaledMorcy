@@ -110,7 +110,7 @@ export default function AnswerForm({
                   onChange={(e) =>
                     setFormData((prev) => ({
                       ...prev,
-                      categoryType: e.target.value as any,
+                      categoryType: e.target.value as AnswerFormData["categoryType"],
                     }))
                   }
                   className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
@@ -153,7 +153,7 @@ export default function AnswerForm({
                   required
                 >
                   <option value="">اختر المرحلة</option>
-                  {grades.map((grade: any) => (
+                  {grades.map((grade) => (
                     <option key={grade.id} value={grade.id}>
                       {grade.name}
                     </option>
@@ -173,7 +173,7 @@ export default function AnswerForm({
                   required
                 >
                   <option value="">اختر الوحدة</option>
-                  {units.map((unit: any) => (
+                  {units.map((unit) => (
                     <option key={unit.id} value={unit.id}>
                       {unit.name}
                     </option>
@@ -194,7 +194,7 @@ export default function AnswerForm({
                   disabled={!selectedUnit}
                 >
                   <option value="">اختر الدرس (اختياري)</option>
-                  {lessons.map((lesson: any) => (
+                  {lessons.map((lesson) => (
                     <option key={lesson.id} value={lesson.id}>
                       {lesson.name}
                     </option>
@@ -210,7 +210,10 @@ export default function AnswerForm({
               <select
                 value={formData.type}
                 onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, type: e.target.value as any }))
+                  setFormData((prev) => ({
+                    ...prev,
+                    type: e.target.value as AnswerFormData["type"],
+                  }))
                 }
                 className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
                 required
@@ -793,10 +796,10 @@ export default function AnswerForm({
                         name="status"
                         value="DRAFT"
                         checked={formData.status === "DRAFT"}
-                        onChange={(e) =>
+                        onChange={() =>
                           setFormData((prev) => ({
                             ...prev,
-                            status: e.target.value as any,
+                            status: "DRAFT",
                           }))
                         }
                         className="w-5 h-5 text-[#1B9AAA] focus:ring-[#1B9AAA]"
@@ -816,10 +819,10 @@ export default function AnswerForm({
                         name="status"
                         value="SCHEDULED"
                         checked={formData.status === "SCHEDULED"}
-                        onChange={(e) =>
+                        onChange={() =>
                           setFormData((prev) => ({
                             ...prev,
-                            status: e.target.value as any,
+                            status: "SCHEDULED",
                           }))
                         }
                         className="w-5 h-5 text-[#FFC43D] focus:ring-[#FFC43D]"
@@ -839,10 +842,10 @@ export default function AnswerForm({
                         name="status"
                         value="PUBLISHED"
                         checked={formData.status === "PUBLISHED"}
-                        onChange={(e) =>
+                        onChange={() =>
                           setFormData((prev) => ({
                             ...prev,
-                            status: e.target.value as any,
+                            status: "PUBLISHED",
                           }))
                         }
                         className="w-5 h-5 text-[#06D6A0] focus:ring-[#06D6A0]"

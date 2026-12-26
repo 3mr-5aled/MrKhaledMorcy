@@ -29,37 +29,47 @@ export default function PrintSessionCodesPage() {
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    fetchCodes();
+    let cancelled = false;
+
+    const fetchCodes = async () => {
+      try {
+        const response = await fetch(`/api/sessions/${params.id}/codes`);
+        const data = await response.json();
+
+        if (!response.ok) throw new Error(data.error);
+        if (cancelled) return;
+
+        setPayload(data);
+        const origin = window.location.origin;
+        const entries = await Promise.all(
+          data.codes.map(async (item: PrintCode) => {
+            const url = `${origin}/sessions?code=${encodeURIComponent(item.code)}`;
+            const qr = await QRCode.toDataURL(url, {
+              margin: 1,
+              width: 200,
+              errorCorrectionLevel: "H",
+            });
+            return [item.code, qr] as const;
+          }),
+        );
+
+        if (!cancelled) {
+          setQrCodes(Object.fromEntries(entries));
+        }
+      } catch (error) {
+        console.error("Error loading print cards:", error);
+      } finally {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      }
+    };
+
+    void fetchCodes();
+    return () => {
+      cancelled = true;
+    };
   }, [params.id]);
-
-  const fetchCodes = async () => {
-    try {
-      const response = await fetch(`/api/sessions/${params.id}/codes`);
-      const data = await response.json();
-
-      if (!response.ok) throw new Error(data.error);
-
-      setPayload(data);
-      const origin = window.location.origin;
-      const entries = await Promise.all(
-        data.codes.map(async (item: PrintCode) => {
-          const url = `${origin}/sessions?code=${encodeURIComponent(item.code)}`;
-          const qr = await QRCode.toDataURL(url, {
-            margin: 1,
-            width: 200,
-            errorCorrectionLevel: "H",
-          });
-          return [item.code, qr] as const;
-        }),
-      );
-
-      setQrCodes(Object.fromEntries(entries));
-    } catch (error) {
-      console.error("Error loading print cards:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   if (isLoading) {
     return (

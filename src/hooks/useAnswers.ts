@@ -82,10 +82,6 @@ export function useAnswers() {
 
   const getYouTubeEmbedUrl = (url: string) => toSafeYouTubeEmbedUrl(url) ?? "";
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
   const fetchData = async () => {
     try {
       const [answersRes, gradesRes] = await Promise.all([
@@ -113,6 +109,12 @@ export function useAnswers() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    void (async () => {
+      await fetchData();
+    })();
+  }, []);
 
   const handleGradeChange = async (gradeId: string) => {
     setSelectedGrade(gradeId);
@@ -259,8 +261,8 @@ export function useAnswers() {
       setEditingAnswer(null);
       fetchData();
       resetForm();
-    } catch (error: any) {
-      showToast.error(error.message || "حدث خطأ");
+    } catch (error: unknown) {
+      showToast.error(error instanceof Error ? error.message : "حدث خطأ");
     }
   };
 

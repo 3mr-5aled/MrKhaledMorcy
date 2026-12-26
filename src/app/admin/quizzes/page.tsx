@@ -25,7 +25,6 @@ import {
 
 export default function AdminQuizzesPage() {
   const {
-    quizzes,
     grades,
     units,
     lessons,
@@ -62,7 +61,7 @@ export default function AdminQuizzesPage() {
     paginatedQuizzes,
   } = useQuizzes();
 
-  const getCategoryLabel = (category: string, customTitle?: string) => {
+  const getCategoryLabel = (category: string, customTitle?: string | null) => {
     switch (category) {
       case "LESSON":
         return "درس";
@@ -77,7 +76,7 @@ export default function AdminQuizzesPage() {
     }
   };
 
-  const getStatusBadge = (status: string, publishAt?: string) => {
+  const getStatusBadge = (status: string, publishAt?: string | null) => {
     const colors = {
       DRAFT: "bg-gray-100 text-gray-700",
       SCHEDULED: "bg-[#FFC43D]/10 text-[#FFC43D]",
@@ -247,7 +246,7 @@ export default function AdminQuizzesPage() {
                   </td>
                 </tr>
               ) : (
-                paginatedQuizzes.map((quiz: any) => (
+                paginatedQuizzes.map((quiz) => (
                   <tr key={quiz.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4">
                       <div className="flex flex-wrap items-center gap-2">
@@ -317,7 +316,7 @@ export default function AdminQuizzesPage() {
                       {quiz.lesson
                         ? `${quiz.lesson.unit.grade.name} - ${quiz.lesson.unit.name}`
                         : quiz.unit
-                          ? `${quiz.unit.grade.name} - ${quiz.unit.name}`
+                          ? `${quiz.unit.grade?.name ?? ""} - ${quiz.unit.name}`
                           : quiz.grade
                             ? quiz.grade.name
                             : "-"}

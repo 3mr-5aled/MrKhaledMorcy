@@ -1,8 +1,12 @@
 "use client";
 
+import type { Grade, Unit } from "@/types/entities";
+import type { NativeQuizDTO } from "@/types/quiz";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
+
+type PublicQuizListItem = Omit<NativeQuizDTO, "sections">;
 
 function QuizzesContent() {
   const router = useRouter();
@@ -10,17 +14,36 @@ function QuizzesContent() {
   const gradeParam = searchParams.get("grade") || "";
   const unitParam = searchParams.get("unit") || "";
 
-  const [grades, setGrades] = useState<any[]>([]);
-  const [units, setUnits] = useState<any[]>([]);
-  const [quizzes, setQuizzes] = useState<any[]>([]);
-  const [selectedGrade, setSelectedGrade] = useState<string>("");
-  const [selectedUnit, setSelectedUnit] = useState<string>("");
+  const [grades, setGrades] = useState<Grade[]>([]);
+  const [unitsByGrade, setUnitsByGrade] = useState<Record<string, Unit[]>>({});
+  const [quizzesByKey, setQuizzesByKey] = useState<
+    Record<string, PublicQuizListItem[]>
+  >({});
   const [isLoading, setIsLoading] = useState(true);
-  const [isContentLoading, setIsContentLoading] = useState(false);
-  const unitsCacheRef = useRef<{ gradeId: string; units: any[] }>({
-    gradeId: "",
-    units: [],
-  });
+
+  const activeGrade = grades.find((g) => g.slug === gradeParam) ?? null;
+  const selectedGrade = activeGrade?.id ?? "";
+  const hasLoadedUnits =
+    Boolean(selectedGrade) && selectedGrade in unitsByGrade;
+  const units = selectedGrade ? (unitsByGrade[selectedGrade] ?? []) : [];
+  const activeUnit = unitParam
+    ? (units.find((u) => u.slug === unitParam) ?? null)
+    : null;
+  const selectedUnit = activeUnit?.id ?? "";
+
+  const queryKey = selectedGrade
+    ? unitParam
+      ? activeUnit
+        ? `unit:${activeUnit.id}`
+        : hasLoadedUnits
+          ? `grade:${selectedGrade}`
+          : ""
+      : `grade:${selectedGrade}`
+    : "";
+
+  const quizzes = queryKey ? (quizzesByKey[queryKey] ?? []) : [];
+  const isContentLoading =
+    Boolean(selectedGrade) && (!queryKey || !(queryKey in quizzesByKey));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,49 +68,42 @@ function QuizzesContent() {
     return () => controller.abort();
   }, []);
 
-  // URL searchParams are the single source of truth — eliminates double-fetch flicker and races
+  // Fetch units once per grade
   useEffect(() => {
-    if (grades.length === 0) return;
+    if (!selectedGrade || selectedGrade in unitsByGrade) return;
 
     const controller = new AbortController();
-    const grade = grades.find((g) => g.slug === gradeParam);
+    void (async () => {
+      try {
+        const unitsRes = await fetch(`/api/units?gradeId=${selectedGrade}`, {
+          signal: controller.signal,
+        });
+        if (!unitsRes.ok) throw new Error("Failed to fetch units");
+        const unitsData = await unitsRes.json();
+        if (controller.signal.aborted) return;
+        const gradeUnits: Unit[] = Array.isArray(unitsData) ? unitsData : [];
+        setUnitsByGrade((prev) => ({ ...prev, [selectedGrade]: gradeUnits }));
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Error loading units:", error);
+          setUnitsByGrade((prev) => ({ ...prev, [selectedGrade]: [] }));
+        }
+      }
+    })();
 
-    if (!grade) {
-      setSelectedGrade("");
-      setSelectedUnit("");
-      setUnits([]);
-      setQuizzes([]);
-      setIsContentLoading(false);
-      return;
-    }
+    return () => controller.abort();
+  }, [selectedGrade, unitsByGrade]);
 
-    setSelectedGrade(grade.id);
+  // Fetch quizzes once per resolved grade/unit queryKey
+  useEffect(() => {
+    if (!queryKey || queryKey in quizzesByKey) return;
+
+    const controller = new AbortController();
+    const [scope, id] = queryKey.split(":");
+    const query = scope === "unit" ? `unitId=${id}` : `gradeId=${id}`;
 
     void (async () => {
       try {
-        let gradeUnits = unitsCacheRef.current.units;
-        if (unitsCacheRef.current.gradeId !== grade.id) {
-          setUnits([]);
-          setSelectedUnit("");
-          const unitsRes = await fetch(`/api/units?gradeId=${grade.id}`, {
-            signal: controller.signal,
-          });
-          if (!unitsRes.ok) throw new Error("Failed to fetch units");
-          const unitsData = await unitsRes.json();
-          if (controller.signal.aborted) return;
-          gradeUnits = Array.isArray(unitsData) ? unitsData : [];
-          unitsCacheRef.current = { gradeId: grade.id, units: gradeUnits };
-          setUnits(gradeUnits);
-        }
-
-        const unit = unitParam
-          ? gradeUnits.find((u: any) => u.slug === unitParam)
-          : null;
-
-        setSelectedUnit(unit ? unit.id : "");
-        setIsContentLoading(true);
-
-        const query = unit ? `unitId=${unit.id}` : `gradeId=${grade.id}`;
         const quizzesRes = await fetch(`/api/quiz-public/quizzes?${query}`, {
           signal: controller.signal,
         });
@@ -95,27 +111,23 @@ function QuizzesContent() {
         const data = await quizzesRes.json();
         if (controller.signal.aborted) return;
 
-        const publishedQuizzes = Array.isArray(data)
+        const publishedQuizzes: PublicQuizListItem[] = Array.isArray(data)
           ? data.filter(
-              (quiz: any) =>
+              (quiz: PublicQuizListItem) =>
                 quiz.status === "PUBLISHED" && quiz.isVisible === true,
             )
           : [];
-        setQuizzes(publishedQuizzes);
+        setQuizzesByKey((prev) => ({ ...prev, [queryKey]: publishedQuizzes }));
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
           console.error("Error loading quizzes:", error);
-          setQuizzes([]);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsContentLoading(false);
+          setQuizzesByKey((prev) => ({ ...prev, [queryKey]: [] }));
         }
       }
     })();
 
     return () => controller.abort();
-  }, [grades, gradeParam, unitParam]);
+  }, [queryKey, quizzesByKey]);
 
   const handleGradeSelect = (gradeSlug: string) => {
     if (!gradeSlug) {
@@ -129,7 +141,7 @@ function QuizzesContent() {
 
   const handleUnitSelect = (unitSlug: string) => {
     const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
-    if (!selectedGradeObj) return;
+    if (!selectedGradeObj?.slug) return;
     const params = new URLSearchParams();
     params.set("grade", selectedGradeObj.slug);
     if (unitSlug) params.set("unit", unitSlug);
@@ -137,10 +149,8 @@ function QuizzesContent() {
   };
 
   const groupedQuizzes = quizzes
-    .filter(
-      (quiz: any) => quiz.status === "PUBLISHED" && quiz.isVisible === true,
-    )
-    .reduce((acc: any, quiz: any) => {
+    .filter((quiz) => quiz.status === "PUBLISHED" && quiz.isVisible === true)
+    .reduce<Record<string, PublicQuizListItem[]>>((acc, quiz) => {
       const category = quiz.categoryType;
       if (!acc[category]) {
         acc[category] = [];
@@ -149,7 +159,7 @@ function QuizzesContent() {
       return acc;
     }, {});
 
-  const getCategoryTitle = (category: string, quiz?: any) => {
+  const getCategoryTitle = (category: string, quiz?: PublicQuizListItem) => {
     switch (category) {
       case "LESSON":
         return "اختبارات الدروس";
@@ -287,9 +297,9 @@ function QuizzesContent() {
                   {getCategoryTitle(category, groupedQuizzes[category][0])}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {groupedQuizzes[category]
-                    .sort((a: any, b: any) => a.order - b.order)
-                    .map((quiz: any) => (
+                  {[...groupedQuizzes[category]]
+                    .sort((a, b) => a.order - b.order)
+                    .map((quiz) => (
                       <div
                         key={quiz.id}
                         className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100"

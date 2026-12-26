@@ -65,7 +65,9 @@ export default function GradingModal({
     Record<string, { pointsAwarded: number; feedback: string }>
   >({});
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const load = async () => {

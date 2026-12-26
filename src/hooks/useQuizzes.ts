@@ -2,6 +2,12 @@ import { useEffect, useState } from "react";
 import { egyptWallClockDateToUTC, toEgyptTime } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { isSafeGoogleFormUrl } from "@/lib/urlSafety";
+import type { Grade, Lesson, Unit } from "@/types/entities";
+import type { NativeQuizDTO } from "@/types/quiz";
+
+export type AdminQuizItem = Omit<NativeQuizDTO, "sections"> & {
+  sections?: NativeQuizDTO["sections"];
+};
 
 export interface QuizFormData {
   title: string;
@@ -36,13 +42,13 @@ const emptyForm: QuizFormData = {
 };
 
 export function useQuizzes() {
-  const [quizzes, setQuizzes] = useState<any[]>([]);
-  const [grades, setGrades] = useState<any[]>([]);
-  const [units, setUnits] = useState<any[]>([]);
-  const [lessons, setLessons] = useState<any[]>([]);
+  const [quizzes, setQuizzes] = useState<AdminQuizItem[]>([]);
+  const [grades, setGrades] = useState<Grade[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]);
+  const [lessons, setLessons] = useState<Lesson[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [showForm, setShowForm] = useState(false);
-  const [editingQuiz, setEditingQuiz] = useState<any>(null);
+  const [editingQuiz, setEditingQuiz] = useState<AdminQuizItem | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
     show: boolean;
     id: string | null;
@@ -54,19 +60,28 @@ export function useQuizzes() {
 
   // Pagination and search
   const [currentPage, setCurrentPage] = useState(1);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [filterCategory, setFilterCategory] = useState<string>("");
-  const [filterStatus, setFilterStatus] = useState<string>("");
-  const [filterMode, setFilterMode] = useState<string>("");
+  const [searchQuery, setSearchQueryState] = useState("");
+  const [filterCategory, setFilterCategoryState] = useState<string>("");
+  const [filterStatus, setFilterStatusState] = useState<string>("");
+  const [filterMode, setFilterModeState] = useState<string>("");
   const itemsPerPage = 10;
 
-  useEffect(() => {
+  const setSearchQuery = (value: string) => {
+    setSearchQueryState(value);
     setCurrentPage(1);
-  }, [searchQuery, filterCategory, filterStatus, filterMode]);
-
-  useEffect(() => {
-    fetchData();
-  }, []);
+  };
+  const setFilterCategory = (value: string) => {
+    setFilterCategoryState(value);
+    setCurrentPage(1);
+  };
+  const setFilterStatus = (value: string) => {
+    setFilterStatusState(value);
+    setCurrentPage(1);
+  };
+  const setFilterMode = (value: string) => {
+    setFilterModeState(value);
+    setCurrentPage(1);
+  };
 
   const fetchData = async () => {
     try {
@@ -84,7 +99,9 @@ export function useQuizzes() {
         gradesRes.json(),
       ]);
 
-      const safeQuizzes = Array.isArray(quizzesData) ? quizzesData : [];
+      const safeQuizzes: AdminQuizItem[] = Array.isArray(quizzesData)
+        ? quizzesData
+        : [];
       setQuizzes(safeQuizzes);
       setGrades(Array.isArray(gradesData) ? gradesData : []);
       const maxPage = Math.max(1, Math.ceil(safeQuizzes.length / itemsPerPage));
@@ -95,6 +112,12 @@ export function useQuizzes() {
       setIsLoading(false);
     }
   };
+
+  useEffect(() => {
+    void (async () => {
+      await fetchData();
+    })();
+  }, []);
 
   const handleGradeChange = async (gradeId: string) => {
     setSelectedGrade(gradeId);
@@ -212,12 +235,14 @@ export function useQuizzes() {
       setShowForm(false);
       resetForm();
       fetchData();
-    } catch (error: any) {
-      showToast.error(error.message || "حدث خطأ أثناء حفظ الاختبار");
+    } catch (error: unknown) {
+      showToast.error(
+        error instanceof Error ? error.message : "حدث خطأ أثناء حفظ الاختبار",
+      );
     }
   };
 
-  const handleEdit = async (quiz: any) => {
+  const handleEdit = async (quiz: AdminQuizItem) => {
     setEditingQuiz(quiz);
 
     if (quiz.lessonId && quiz.lesson) {
@@ -262,7 +287,7 @@ export function useQuizzes() {
       gradeId: quiz.gradeId || "",
       categoryType: quiz.categoryType,
       customTitle: quiz.customTitle || "",
-      duration: quiz.duration,
+      duration: quiz.duration ?? null,
       order: quiz.order,
       publishAt: quiz.publishAt ? toEgyptTime(quiz.publishAt) : null,
       status: quiz.status,
@@ -284,7 +309,7 @@ export function useQuizzes() {
       showToast.success("تم حذف الاختبار بنجاح");
       setDeleteConfirm({ show: false, id: null });
       fetchData();
-    } catch (error) {
+    } catch {
       showToast.error("حدث خطأ أثناء حذف الاختبار");
     }
   };
@@ -353,7 +378,7 @@ export function useQuizzes() {
 
   const getFilteredQuizzes = () => {
     return quizzes
-      .filter((quiz: any) => {
+      .filter((quiz) => {
         const matchesSearch =
           quiz.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
           quiz.description?.toLowerCase().includes(searchQuery.toLowerCase());
@@ -367,8 +392,9 @@ export function useQuizzes() {
         return matchesSearch && matchesCategory && matchesStatus && matchesMode;
       })
       .sort(
-        (a: any, b: any) =>
-          new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
+        (a, b) =>
+          new Date(b.createdAt ?? 0).getTime() -
+          new Date(a.createdAt ?? 0).getTime(),
       );
   };
 

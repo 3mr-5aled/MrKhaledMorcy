@@ -20,8 +20,9 @@ function getErrorMessage(error: unknown, fallback: string) {
 
 function SessionsContent() {
   const searchParams = useSearchParams();
-  const [code, setCode] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const initialCode = (searchParams.get("code") || "").trim().toUpperCase();
+  const [code, setCode] = useState(initialCode);
+  const [isLoading, setIsLoading] = useState(() => Boolean(initialCode));
   const [error, setError] = useState("");
   const [session, setSession] = useState<RedeemedSession | null>(null);
 
@@ -51,13 +52,40 @@ function SessionsContent() {
   }, []);
 
   useEffect(() => {
-    const codeParam = searchParams.get("code");
-    if (codeParam) {
-      const sanitized = codeParam.trim().toUpperCase();
-      setCode(sanitized);
-      handleCheckIn(sanitized);
-    }
-  }, [searchParams, handleCheckIn]);
+    if (!initialCode) return;
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const response = await fetch("/api/sessions/redeem", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ code: initialCode }),
+          signal: controller.signal,
+        });
+        const data = await response.json();
+        if (controller.signal.aborted) return;
+
+        if (!response.ok) {
+          throw new Error(data.error || "الكود غير صحيح");
+        }
+
+        setCode(initialCode);
+        setError("");
+        setSession(data);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setSession(null);
+        setError(getErrorMessage(err, "الكود غير صحيح"));
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [initialCode]);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();

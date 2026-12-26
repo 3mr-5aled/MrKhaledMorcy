@@ -5,10 +5,11 @@ import { useEffect, useState } from "react";
 
 export function useQuizPreview(quizId: string) {
   const [quiz, setQuiz] = useState<NativeQuizDTO | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const [isLoading, setIsLoading] = useState(() => Boolean(quizId));
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    if (!quizId) return;
     let cancelled = false;
 
     const load = async () => {
@@ -34,11 +35,7 @@ export function useQuizPreview(quizId: string) {
       }
     };
 
-    if (quizId) {
-      load();
-    } else {
-      setIsLoading(false);
-    }
+    void load();
 
     return () => {
       cancelled = true;

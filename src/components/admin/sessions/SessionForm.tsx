@@ -1,6 +1,6 @@
 import React from "react";
 import { X } from "lucide-react";
-import { Grade } from "@/hooks/useSessions";
+import { Grade, LiveSession } from "@/hooks/useSessions";
 
 interface SessionFormProps {
   formData: {
@@ -24,7 +24,7 @@ interface SessionFormProps {
     gradeId: string;
   }>>;
   grades: Grade[];
-  editingSession: any;
+  editingSession: LiveSession | null;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
 }

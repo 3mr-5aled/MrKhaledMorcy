@@ -41,7 +41,9 @@ export default function ParticipantDetailModal({
   const [data, setData] = useState<ParticipantDetail | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const load = async () => {

@@ -17,10 +17,19 @@ type Grade = {
   sessions: GradeSession[];
 };
 
+type ScheduleData = {
+  schedule: {
+    preparatory: Grade[];
+    secondary: Grade[];
+  };
+};
+
+const typedScheduleData = scheduleData as ScheduleData;
+
 export default function Schedule() {
   const allGrades: Grade[] = [
-    ...(scheduleData as any).schedule.preparatory,
-    ...(scheduleData as any).schedule.secondary,
+    ...typedScheduleData.schedule.preparatory,
+    ...typedScheduleData.schedule.secondary,
   ];
 
   const [activeTab, setActiveTab] = useState(allGrades[0].gradeKey);
@@ -51,8 +60,7 @@ export default function Schedule() {
               المرحلة الإعدادية
             </h3>
             <div className="flex flex-wrap gap-2">
-              {(scheduleData as any).schedule.preparatory.map(
-                (grade: Grade) => (
+              {typedScheduleData.schedule.preparatory.map((grade: Grade) => (
                   <button
                     key={grade.gradeKey}
                     onClick={() => setActiveTab(grade.gradeKey)}
@@ -75,7 +83,7 @@ export default function Schedule() {
               المرحلة الثانوية
             </h3>
             <div className="flex flex-wrap gap-2">
-              {(scheduleData as any).schedule.secondary.map((grade: Grade) => (
+              {typedScheduleData.schedule.secondary.map((grade: Grade) => (
                 <button
                   key={grade.gradeKey}
                   onClick={() => setActiveTab(grade.gradeKey)}

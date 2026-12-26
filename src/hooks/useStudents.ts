@@ -60,10 +60,6 @@ export function useStudents() {
   const [currentPage, setCurrentPage] = useState(1);
   const studentsPerPage = 10;
 
-  useEffect(() => {
-    fetchData();
-  }, []);
-
   const fetchData = async () => {
     try {
       const [studentsResponse, gradesResponse] = await Promise.all([
@@ -94,6 +90,12 @@ export function useStudents() {
       setLoading(false);
     }
   };
+
+  useEffect(() => {
+    void (async () => {
+      await fetchData();
+    })();
+  }, []);
 
   const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;

@@ -54,7 +54,9 @@ export function useQuizAnalytics(quizId: string) {
   }, [quizId]);
 
   useEffect(() => {
-    fetchAnalytics();
+    void (async () => {
+      await fetchAnalytics();
+    })();
   }, [fetchAnalytics]);
 
   const updateVisibility = async (resultVisibility: ResultVisibility) => {

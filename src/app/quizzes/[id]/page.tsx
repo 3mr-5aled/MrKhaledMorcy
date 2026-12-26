@@ -2,6 +2,7 @@
 
 import NativeQuizPlayer from "@/components/quizzes/NativeQuizPlayer";
 import { toSafeGoogleFormEmbedUrl } from "@/lib/urlSafety";
+import type { NativeQuizDTO } from "@/types/quiz";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -10,13 +11,38 @@ export default function QuizPage() {
   const params = useParams();
   const router = useRouter();
   const quizContainerRef = useRef<HTMLDivElement>(null);
-  const [quiz, setQuiz] = useState<any>(null);
+  const [quiz, setQuiz] = useState<NativeQuizDTO | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [isFullscreen, setIsFullscreen] = useState(false);
 
   useEffect(() => {
-    fetchQuiz();
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(`/api/quiz-public/quizzes/${params.id}`, {
+          signal: controller.signal,
+        });
+        if (!res.ok) {
+          throw new Error("لم يتم العثور على الاختبار");
+        }
+        const data: NativeQuizDTO = await res.json();
+        if (!controller.signal.aborted) {
+          setQuiz(data);
+        }
+      } catch (err: unknown) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setError(
+          err instanceof Error ? err.message : "حدث خطأ أثناء تحميل الاختبار",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
   }, [params.id]);
 
   useEffect(() => {
@@ -29,21 +55,6 @@ export default function QuizPage() {
       document.removeEventListener("fullscreenchange", handleFullscreenChange);
     };
   }, []);
-
-  const fetchQuiz = async () => {
-    try {
-      const res = await fetch(`/api/quiz-public/quizzes/${params.id}`);
-      if (!res.ok) {
-        throw new Error("لم يتم العثور على الاختبار");
-      }
-      const data = await res.json();
-      setQuiz(data);
-    } catch (error: any) {
-      setError(error.message || "حدث خطأ أثناء تحميل الاختبار");
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const getGoogleFormEmbedUrl = (url?: string | null) =>
     toSafeGoogleFormEmbedUrl(url);

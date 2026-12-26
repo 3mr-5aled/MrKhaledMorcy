@@ -1,20 +1,21 @@
 import React from "react";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
-import { QuizFormData } from "@/hooks/useQuizzes";
+import { AdminQuizItem, QuizFormData } from "@/hooks/useQuizzes";
+import type { Grade, Lesson, Unit } from "@/types/entities";
 import { X } from "lucide-react";
 
 interface QuizFormProps {
   formData: QuizFormData;
   setFormData: React.Dispatch<React.SetStateAction<QuizFormData>>;
-  grades: any[];
-  units: any[];
-  lessons: any[];
+  grades: Grade[];
+  units: Unit[];
+  lessons: Lesson[];
   selectedGrade: string;
   selectedUnit: string;
   handleGradeChange: (gradeId: string) => void;
   handleUnitChange: (unitId: string) => void;
-  editingQuiz: any;
+  editingQuiz: AdminQuizItem | null;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
 }
@@ -106,7 +107,7 @@ export default function QuizForm({
               onChange={(e) =>
                 setFormData((prev) => ({
                   ...prev,
-                  categoryType: e.target.value as any,
+                  categoryType: e.target.value as QuizFormData["categoryType"],
                 }))
               }
               className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
@@ -148,7 +149,7 @@ export default function QuizForm({
                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
               >
                 <option value="">-- اختياري --</option>
-                {grades.map((grade: any) => (
+                {grades.map((grade) => (
                   <option key={grade.id} value={grade.id}>
                     {grade.name}
                   </option>
@@ -167,7 +168,7 @@ export default function QuizForm({
                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none disabled:bg-gray-100"
               >
                 <option value="">-- اختياري --</option>
-                {units.map((unit: any) => (
+                {units.map((unit) => (
                   <option key={unit.id} value={unit.id}>
                     {unit.name}
                   </option>
@@ -188,7 +189,7 @@ export default function QuizForm({
                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none disabled:bg-gray-100"
               >
                 <option value="">-- اختياري --</option>
-                {lessons.map((lesson: any) => (
+                {lessons.map((lesson) => (
                   <option key={lesson.id} value={lesson.id}>
                     {lesson.name}
                   </option>
@@ -249,7 +250,7 @@ export default function QuizForm({
                 onChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,
-                    status: e.target.value as any,
+                    status: e.target.value as QuizFormData["status"],
                   }))
                 }
                 className="w-full px-4 py-3 border-2 border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"

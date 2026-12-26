@@ -73,6 +73,35 @@ export interface NativeQuizDTO {
   publishAt?: string | null;
   status: QuizPublishStatus;
   isVisible: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+  lesson?: {
+    id: string;
+    name: string;
+    unitId: string;
+    unit: {
+      id: string;
+      name: string;
+      gradeId: string;
+      grade: {
+        id: string;
+        name: string;
+      };
+    };
+  } | null;
+  unit?: {
+    id: string;
+    name: string;
+    gradeId: string;
+    grade?: {
+      id: string;
+      name: string;
+    };
+  } | null;
+  grade?: {
+    id: string;
+    name: string;
+  } | null;
   sections: QuizSectionDTO[];
   _count?: {
     questions: number;

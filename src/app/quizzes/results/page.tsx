@@ -34,10 +34,11 @@ interface ResultsResponse {
 
 function ResultsContent() {
   const searchParams = useSearchParams();
-  const [phoneInput, setPhoneInput] = useState("");
+  const initialPhone = searchParams.get("phone") || "";
+  const [phoneInput, setPhoneInput] = useState(initialPhone);
   const [data, setData] = useState<ResultsResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(() => Boolean(initialPhone.trim()));
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [showAllByAttempt, setShowAllByAttempt] = useState<
     Record<string, boolean>
@@ -83,12 +84,39 @@ function ResultsContent() {
   }, []);
 
   useEffect(() => {
-    const urlPhone = searchParams.get("phone");
-    if (urlPhone) {
-      setPhoneInput(urlPhone);
-      performLookup(urlPhone);
-    }
-  }, [searchParams, performLookup]);
+    const trimmed = initialPhone.trim();
+    if (!trimmed) return;
+
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/quiz-public/results?phone=${encodeURIComponent(trimmed)}`,
+          { signal: controller.signal },
+        );
+        const json = await res.json();
+        if (controller.signal.aborted) return;
+        if (!res.ok) {
+          throw new Error(json.error || "تعذر البحث عن النتائج");
+        }
+        setPhoneInput(initialPhone);
+        setError(null);
+        setData(json);
+        setExpandedId(null);
+        setShowAllByAttempt({});
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setData(null);
+        setError(err instanceof Error ? err.message : "حدث خطأ أثناء البحث");
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [initialPhone]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();

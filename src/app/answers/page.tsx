@@ -1,10 +1,11 @@
 "use client";
 
 import { toSafeHref, toSafeYouTubeEmbedUrl } from "@/lib/urlSafety";
+import type { Answer, Grade, Unit } from "@/types/entities";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useRef, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 
 function AnswersContent() {
   const router = useRouter();
@@ -12,18 +13,24 @@ function AnswersContent() {
   const gradeParam = searchParams.get("grade") || "";
   const unitParam = searchParams.get("unit") || "";
 
-  const [grades, setGrades] = useState<any[]>([]);
-  const [units, setUnits] = useState<any[]>([]);
-  const [answers, setAnswers] = useState<any[]>([]);
-  const [selectedGrade, setSelectedGrade] = useState<string>("");
-  const [selectedUnit, setSelectedUnit] = useState<string>("");
+  const [grades, setGrades] = useState<Grade[]>([]);
+  const [unitsByGrade, setUnitsByGrade] = useState<Record<string, Unit[]>>({});
+  const [answersByUnit, setAnswersByUnit] = useState<Record<string, Answer[]>>(
+    {},
+  );
   const [isLoading, setIsLoading] = useState(true);
-  const [isContentLoading, setIsContentLoading] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
-  const unitsCacheRef = useRef<{ gradeId: string; units: any[] }>({
-    gradeId: "",
-    units: [],
-  });
+
+  const activeGrade = grades.find((g) => g.slug === gradeParam) ?? null;
+  const selectedGrade = activeGrade?.id ?? "";
+  const units = selectedGrade ? (unitsByGrade[selectedGrade] ?? []) : [];
+  const activeUnit = unitParam
+    ? (units.find((u) => u.slug === unitParam) ?? null)
+    : null;
+  const selectedUnit = activeUnit?.id ?? "";
+  const answers = selectedUnit ? (answersByUnit[selectedUnit] ?? []) : [];
+  const isContentLoading =
+    Boolean(selectedUnit) && !(selectedUnit in answersByUnit);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -48,83 +55,66 @@ function AnswersContent() {
     return () => controller.abort();
   }, []);
 
-  // URL searchParams are the single source of truth — eliminates double-fetch flicker and races
+  // Fetch units once per grade
   useEffect(() => {
-    if (grades.length === 0) return;
+    if (!selectedGrade || selectedGrade in unitsByGrade) return;
 
     const controller = new AbortController();
-    const grade = grades.find((g) => g.slug === gradeParam);
-
-    if (!grade) {
-      setSelectedGrade("");
-      setSelectedUnit("");
-      setUnits([]);
-      setAnswers([]);
-      setIsContentLoading(false);
-      return;
-    }
-
-    setSelectedGrade(grade.id);
-
     void (async () => {
       try {
-        let gradeUnits = unitsCacheRef.current.units;
-        if (unitsCacheRef.current.gradeId !== grade.id) {
-          setUnits([]);
-          setSelectedUnit("");
-          setAnswers([]);
-          const unitsRes = await fetch(`/api/units?gradeId=${grade.id}`, {
-            signal: controller.signal,
-          });
-          if (!unitsRes.ok) throw new Error("Failed to fetch units");
-          const unitsData = await unitsRes.json();
-          if (controller.signal.aborted) return;
-          gradeUnits = Array.isArray(unitsData) ? unitsData : [];
-          unitsCacheRef.current = { gradeId: grade.id, units: gradeUnits };
-          setUnits(gradeUnits);
+        const unitsRes = await fetch(`/api/units?gradeId=${selectedGrade}`, {
+          signal: controller.signal,
+        });
+        if (!unitsRes.ok) throw new Error("Failed to fetch units");
+        const unitsData = await unitsRes.json();
+        if (controller.signal.aborted) return;
+        const gradeUnits: Unit[] = Array.isArray(unitsData) ? unitsData : [];
+        setUnitsByGrade((prev) => ({ ...prev, [selectedGrade]: gradeUnits }));
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Error loading units:", error);
+          setUnitsByGrade((prev) => ({ ...prev, [selectedGrade]: [] }));
         }
+      }
+    })();
 
-        const unit = unitParam
-          ? gradeUnits.find((u: any) => u.slug === unitParam)
-          : null;
+    return () => controller.abort();
+  }, [selectedGrade, unitsByGrade]);
 
-        if (!unit) {
-          setSelectedUnit("");
-          setAnswers([]);
-          setIsContentLoading(false);
-          return;
-        }
+  // Fetch answers once per unit
+  useEffect(() => {
+    if (!selectedUnit || selectedUnit in answersByUnit) return;
 
-        setSelectedUnit(unit.id);
-        setIsContentLoading(true);
-
-        const ansRes = await fetch(`/api/answers?unitId=${unit.id}`, {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const ansRes = await fetch(`/api/answers?unitId=${selectedUnit}`, {
           signal: controller.signal,
         });
         if (!ansRes.ok) throw new Error("Failed to fetch answers");
         const data = await ansRes.json();
         if (controller.signal.aborted) return;
 
-        const publishedAnswers = Array.isArray(data)
+        const publishedAnswers: Answer[] = Array.isArray(data)
           ? data.filter(
-              (answer: any) =>
+              (answer: Answer) =>
                 answer.status === "PUBLISHED" && answer.isVisible === true,
             )
           : [];
-        setAnswers(publishedAnswers);
+        setAnswersByUnit((prev) => ({
+          ...prev,
+          [selectedUnit]: publishedAnswers,
+        }));
       } catch (error) {
         if (!(error instanceof DOMException && error.name === "AbortError")) {
           console.error("Error loading answers:", error);
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setIsContentLoading(false);
+          setAnswersByUnit((prev) => ({ ...prev, [selectedUnit]: [] }));
         }
       }
     })();
 
     return () => controller.abort();
-  }, [grades, gradeParam, unitParam]);
+  }, [selectedUnit, answersByUnit]);
 
   const handleGradeSelect = (gradeSlug: string) => {
     if (!gradeSlug) {
@@ -138,7 +128,7 @@ function AnswersContent() {
 
   const handleUnitSelect = (unitSlug: string) => {
     const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
-    if (!selectedGradeObj) return;
+    if (!selectedGradeObj?.slug) return;
     const params = new URLSearchParams();
     params.set("grade", selectedGradeObj.slug);
     if (unitSlug) params.set("unit", unitSlug);
@@ -147,10 +137,9 @@ function AnswersContent() {
 
   const groupedAnswers = answers
     .filter(
-      (answer: any) =>
-        answer.status === "PUBLISHED" && answer.isVisible === true,
+      (answer) => answer.status === "PUBLISHED" && answer.isVisible === true,
     )
-    .reduce((acc: any, answer: any) => {
+    .reduce<Record<string, Answer[]>>((acc, answer) => {
       const category = answer.categoryType;
       if (!acc[category]) {
         acc[category] = [];
@@ -159,7 +148,7 @@ function AnswersContent() {
       return acc;
     }, {});
 
-  const getCategoryTitle = (category: string, answer?: any) => {
+  const getCategoryTitle = (category: string, answer?: Answer) => {
     switch (category) {
       case "LESSON":
         return "إجابات الدروس";
@@ -289,9 +278,9 @@ function AnswersContent() {
                   {getCategoryTitle(category, groupedAnswers[category][0])}
                 </h2>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {groupedAnswers[category]
-                    .sort((a: any, b: any) => a.order - b.order)
-                    .map((answer: any) => (
+                  {[...groupedAnswers[category]]
+                    .sort((a, b) => a.order - b.order)
+                    .map((answer) => (
                       <div
                         key={answer.id}
                         className="bg-white rounded-2xl p-6 shadow-sm hover:shadow-xl transition-all duration-300 border border-gray-100 flex flex-col"
