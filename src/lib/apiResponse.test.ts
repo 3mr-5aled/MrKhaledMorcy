@@ -179,6 +179,20 @@ describe("Route Guard (apiResponse)", () => {
         }),
       );
       expect(resWrong.status).toBe(401);
+
+      const resDifferentLength = await guarded(
+        new Request("http://localhost/api/cron/test", {
+          headers: { authorization: "Bearer secret-123-extra" },
+        }),
+      );
+      expect(resDifferentLength.status).toBe(401);
+
+      const resWrongScheme = await guarded(
+        new Request("http://localhost/api/cron/test", {
+          headers: { authorization: "Basic secret-123" },
+        }),
+      );
+      expect(resWrongScheme.status).toBe(401);
     });
 
     it("invokes handler when Authorization header matches Bearer secret", async () => {

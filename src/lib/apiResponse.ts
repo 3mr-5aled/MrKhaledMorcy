@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from "node:crypto";
 import { authOptions } from "@/lib/auth";
 import { getServerSession } from "next-auth/next";
 import { NextResponse } from "next/server";
@@ -181,7 +182,7 @@ export async function requireAdminSession(
   };
 }
 
-/** Verifies cron bearer authorization; returns an error response or null if valid. */
+/** Verifies cron bearer authorization using constant-time digest comparison; returns an error response or null if valid. */
 export function verifyCronRequest(
   request: Request,
   cronSecret: string | null | undefined = process.env.CRON_SECRET ?? null,
@@ -191,7 +192,16 @@ export function verifyCronRequest(
     return apiError("Server configuration error", 500);
   }
   const authHeader = request.headers.get("authorization");
-  if (!authHeader || authHeader !== `Bearer ${cronSecret}`) {
+  if (!authHeader) {
+    return apiError("Unauthorized", 401);
+  }
+  const expectedDigest = createHash("sha256")
+    .update(`Bearer ${cronSecret}`, "utf8")
+    .digest();
+  const actualDigest = createHash("sha256")
+    .update(authHeader, "utf8")
+    .digest();
+  if (!timingSafeEqual(expectedDigest, actualDigest)) {
     return apiError("Unauthorized", 401);
   }
   return null;

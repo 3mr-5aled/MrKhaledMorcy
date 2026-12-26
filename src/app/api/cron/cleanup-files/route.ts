@@ -8,9 +8,9 @@ const handleCleanupFiles = withCronGuard(
     const results = await runScheduledMediaCleanup();
 
     try {
-      const adminUser = await db.user.findFirst({
-        where: { role: "SUPER_ADMIN" },
-      });
+      const adminUser =
+        (await db.user.findFirst({ where: { role: "SUPER_ADMIN" } })) ??
+        (await db.user.findFirst({ where: { role: "ADMIN" } }));
 
       if (adminUser) {
         await logActivity({

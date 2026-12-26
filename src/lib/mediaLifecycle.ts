@@ -241,11 +241,12 @@ export function isProductionStorageEnv(): boolean {
 export function createLocalStorageAdapter(
   publicRoot: string = path.join(process.cwd(), "public"),
 ): StorageAdapter {
+  const resolvedRoot = path.resolve(/*turbopackIgnore: true*/ publicRoot);
   const resolveDiskPath = (key: string) => {
     const normalized = normalizeStorageKey(key);
     if (!normalized) throw new Error("Invalid storage key");
-    const full = path.resolve(publicRoot, normalized);
-    if (!full.startsWith(path.resolve(publicRoot))) {
+    const full = path.resolve(/*turbopackIgnore: true*/ resolvedRoot, normalized);
+    if (!full.startsWith(`${resolvedRoot}${path.sep}`)) {
       throw new Error("Path traversal detected");
     }
     return full;
@@ -262,7 +263,7 @@ export function createLocalStorageAdapter(
     async get(key) {
       try {
         const fullPath = resolveDiskPath(key);
-        return await fs.readFile(fullPath);
+        return await fs.readFile(/*turbopackIgnore: true*/ fullPath);
       } catch {
         return null;
       }
@@ -314,7 +315,7 @@ export function createLocalStorageAdapter(
         }
       }
       for (const prefix of prefixes) {
-        await walk(path.join(publicRoot, prefix));
+        await walk(path.join(/*turbopackIgnore: true*/ publicRoot, prefix));
       }
       return found;
     },
@@ -345,7 +346,7 @@ export function createLocalStorageAdapter(
         return true;
       }
       for (const prefix of prefixes) {
-        await cleanDir(path.join(publicRoot, prefix));
+        await cleanDir(path.join(/*turbopackIgnore: true*/ publicRoot, prefix));
       }
       return deletedCount;
     },
@@ -915,6 +916,7 @@ export async function restoreMediaVersion(
   await store.updateFile(fileId, {
     size: versionBytes.length,
     isActive: true,
+    isOrphaned: false,
     updatedAt: new Date(),
   });
 
@@ -1107,25 +1109,42 @@ export async function scanMediaOrphans(
   };
 }
 
-/** Runs scheduled retention cleanup: deletes 30+ day orphans, prunes >5 versions, cleans empty local dirs. */
+/** Runs scheduled retention cleanup: scans orphans, deletes 30+ day orphans/archives, prunes >5 versions, cleans empty local dirs. */
 export async function runScheduledMediaCleanup(
   adapter: StorageAdapter = resolveStorageAdapter(),
   store: MediaMetadataStore = defaultMetadataStore,
 ) {
   const results = {
+    scanSummary: null as {
+      totalScanned: number;
+      newOrphans: number;
+      relinked: number;
+      missingFiles: number;
+    } | null,
     orphanedFilesDeleted: 0,
     versionsDeleted: 0,
     emptyDirectoriesDeleted: 0,
     errors: [] as string[],
   };
 
+  try {
+    const scan = await scanMediaOrphans(adapter);
+    results.scanSummary = {
+      totalScanned: scan.totalScanned,
+      newOrphans: scan.newOrphans,
+      relinked: scan.relinked,
+      missingFiles: scan.missingFiles,
+    };
+  } catch (error) {
+    results.errors.push(`Orphan scan failed: ${String(error)}`);
+  }
+
   const thirtyDaysAgo = new Date();
   thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
 
   const orphanedFiles = await db.file.findMany({
     where: {
-      isOrphaned: true,
-      isActive: false,
+      OR: [{ isOrphaned: true }, { isActive: false }],
       updatedAt: { lt: thirtyDaysAgo },
     },
     include: { versions: true },

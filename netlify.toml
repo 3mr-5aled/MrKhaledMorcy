@@ -9,8 +9,8 @@
   package = "@netlify/plugin-nextjs"
 
 [functions]
-  # Include necessary files for Prisma
-  included_files = ["prisma/schema.prisma", ".env", ".env.production"]
+  # Include necessary files for Prisma (never bundle .env secret files)
+  included_files = ["prisma/schema.prisma"]
   # Use external node modules to reduce bundle size
   external_node_modules = ["@prisma/client", "sharp", "bcrypt"]
   node_bundler = "esbuild"
