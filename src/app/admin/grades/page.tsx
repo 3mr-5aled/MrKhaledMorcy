@@ -5,7 +5,7 @@ import {
   GradeFormModal,
   type GradeFormData,
 } from "@/components/admin/grades/GradeFormModal";
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import { useCrudPage } from "@/hooks/useCrudPage";
 import { groupGradesByStage } from "@/lib/stageGrouping";
 import showToast from "@/lib/toast";

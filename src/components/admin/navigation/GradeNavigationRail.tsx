@@ -1,6 +1,7 @@
 "use client";
 
 import { FilterRailSection } from "@/components/admin/navigation/FilterRailSection";
+import { selectPinnedGrades } from "@/hooks/usePinnedGrades";
 import { groupGradesByStage } from "@/lib/stageGrouping";
 import type { Grade } from "@/types/entities";
 import { GraduationCap, Layers, Pin } from "lucide-react";
@@ -29,12 +30,10 @@ export function GradeNavigationRail({
 }: GradeNavigationRailProps) {
   const stageGroups = useMemo(() => groupGradesByStage(grades), [grades]);
 
-  const pinnedGrades = useMemo(() => {
-    const byId = new Map(grades.map((g) => [g.id, g]));
-    return pinnedIds
-      .map((id) => byId.get(id))
-      .filter((g): g is Grade => Boolean(g));
-  }, [grades, pinnedIds]);
+  const pinnedGrades = useMemo(
+    () => selectPinnedGrades(grades, pinnedIds),
+    [grades, pinnedIds],
+  );
 
   const renderGradeRow = (grade: Grade, inPinnedSection = false) => {
     const active = selectedGradeId === grade.id;

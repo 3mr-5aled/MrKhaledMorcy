@@ -6,7 +6,7 @@ import {
   MasterDetailLayout,
 } from "@/components/admin/navigation";
 import { LessonFormModal } from "@/components/admin/lessons/LessonFormModal";
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import { useCrudPage } from "@/hooks/useCrudPage";
 import { usePinnedGrades } from "@/hooks/usePinnedGrades";
 import { groupGradesByStage } from "@/lib/stageGrouping";

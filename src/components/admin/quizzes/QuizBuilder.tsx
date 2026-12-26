@@ -3,7 +3,7 @@
 import QuickActionsDropdown, {
   type QuickActionItem,
 } from "@/components/admin/QuickActionsDropdown";
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import JsonImportModal from "@/components/admin/quizzes/JsonImportModal";
 import QuizPreviewShell from "@/components/admin/quizzes/QuizPreviewShell";
 import SectionEditor from "@/components/admin/quizzes/SectionEditor";

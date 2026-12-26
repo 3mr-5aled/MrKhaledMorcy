@@ -1,5 +1,6 @@
 "use client";
 
+import SessionStatusBadge from "@/components/admin/sessions/SessionStatusBadge";
 import {
   LiveSession,
   SessionAnalytics,
@@ -64,30 +65,6 @@ interface CodeManagerProps {
   onBack: () => void;
   onEdit: (session: LiveSession) => void;
   onDelete: (session: LiveSession) => void;
-}
-
-function SessionStatusBadge({ status }: { status: LiveSession["status"] }) {
-  if (status === "Live") {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-[#06D6A0]/15 text-emerald-800 border border-[#06D6A0]/35">
-        <span className="w-2 h-2 rounded-full bg-[#06D6A0] animate-pulse" />
-        مباشرة الآن
-      </span>
-    );
-  }
-  if (status === "Upcoming") {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-[#FFC43D]/25 text-amber-950 border border-[#FFC43D]/45">
-        <Clock className="w-3.5 h-3.5" />
-        قادمة
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-extrabold bg-gray-200/80 text-gray-600">
-      انتهت
-    </span>
-  );
 }
 
 export default function CodeManager({
@@ -198,7 +175,7 @@ export default function CodeManager({
               <h2 className="text-lg sm:text-xl font-extrabold text-[#1A1A1A] break-words">
                 {selectedSession.title}
               </h2>
-              <SessionStatusBadge status={selectedSession.status} />
+              <SessionStatusBadge status={selectedSession.status} size="md" />
               {customSlug && (
                 <span
                   className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold font-mono bg-[#1B9AAA]/10 text-[#1B9AAA] border border-[#1B9AAA]/20"

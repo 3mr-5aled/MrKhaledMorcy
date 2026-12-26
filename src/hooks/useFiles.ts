@@ -80,6 +80,41 @@ export function formatFileDate(date: string): string {
   return formatEgyptDate(date, "d MMM yyyy، hh:mm a");
 }
 
+export interface FileUsageMeta {
+  label: string;
+  longLabel: string;
+  className: string;
+}
+
+export function getFileUsageMeta(usedIn: string): FileUsageMeta {
+  switch (usedIn) {
+    case "ANSWER":
+      return {
+        label: "إجابات",
+        longLabel: "ملفات الإجابات",
+        className: "bg-[#06D6A0]/15 text-emerald-800 border-[#06D6A0]/30",
+      };
+    case "QUIZ":
+      return {
+        label: "اختبارات",
+        longLabel: "ملفات الاختبارات",
+        className: "bg-[#1B9AAA]/12 text-[#1B9AAA] border-[#1B9AAA]/25",
+      };
+    case "STUDENT":
+      return {
+        label: "المتصدرين",
+        longLabel: "صور المتصدرين",
+        className: "bg-[#FFC43D]/25 text-amber-950 border-[#FFC43D]/45",
+      };
+    default:
+      return {
+        label: "أخرى",
+        longLabel: "ملفات أخرى",
+        className: "bg-gray-100 text-gray-700 border-gray-200",
+      };
+  }
+}
+
 export function useFiles() {
   const [files, setFiles] = useState<FileRecord[]>([]);
   const [stats, setStats] = useState<FileStats>(DEFAULT_STATS);

@@ -101,6 +101,26 @@ function formatForInput(date: string) {
   return formatForDateTimeInput(date);
 }
 
+async function fetchSessionsSnapshot(signal?: AbortSignal) {
+  const [sessionsRes, gradesRes] = await Promise.all([
+    fetch("/api/sessions", { signal }),
+    fetch("/api/grades", { signal }),
+  ]);
+  if (!sessionsRes.ok || !gradesRes.ok) {
+    throw new Error("Failed to fetch sessions");
+  }
+  const [sessionsData, gradesData] = await Promise.all([
+    sessionsRes.json(),
+    gradesRes.json(),
+  ]);
+  return {
+    sessions: (Array.isArray(sessionsData)
+      ? sessionsData
+      : []) as LiveSession[],
+    grades: (Array.isArray(gradesData) ? gradesData : []) as Grade[],
+  };
+}
+
 export function useSessions() {
   const [sessions, setSessions] = useState<LiveSession[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
@@ -142,28 +162,16 @@ export function useSessions() {
 
   const fetchInitialData = useCallback(async () => {
     try {
-      const [sessionsRes, gradesRes] = await Promise.all([
-        fetch("/api/sessions"),
-        fetch("/api/grades"),
-      ]);
-      if (!sessionsRes.ok || !gradesRes.ok) {
-        throw new Error("Failed to fetch sessions");
-      }
-      const [sessionsData, gradesData] = await Promise.all([
-        sessionsRes.json(),
-        gradesRes.json(),
-      ]);
-
-      const nextSessions: LiveSession[] = Array.isArray(sessionsData)
-        ? sessionsData
-        : [];
-      setSessions(nextSessions);
-      setGrades(Array.isArray(gradesData) ? gradesData : []);
+      const snapshot = await fetchSessionsSnapshot();
+      setSessions(snapshot.sessions);
+      setGrades(snapshot.grades);
 
       // Keep opened session studio synchronized with freshest server record
       setSelectedSession((current) => {
         if (!current) return null;
-        return nextSessions.find((item) => item.id === current.id) ?? null;
+        return (
+          snapshot.sessions.find((item) => item.id === current.id) ?? null
+        );
       });
     } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
@@ -173,31 +181,22 @@ export function useSessions() {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const [sessionsRes, gradesRes] = await Promise.all([
-          fetch("/api/sessions"),
-          fetch("/api/grades"),
-        ]);
-        if (!sessionsRes.ok || !gradesRes.ok) {
-          throw new Error("Failed to fetch sessions");
-        }
-        const [sessionsData, gradesData] = await Promise.all([
-          sessionsRes.json(),
-          gradesRes.json(),
-        ]);
-        if (!active) return;
-        setSessions(Array.isArray(sessionsData) ? sessionsData : []);
-        setGrades(Array.isArray(gradesData) ? gradesData : []);
-      } catch {
-        if (active) showToast.error("حدث خطأ أثناء جلب البيانات");
+        const snapshot = await fetchSessionsSnapshot(controller.signal);
+        if (controller.signal.aborted) return;
+        setSessions(snapshot.sessions);
+        setGrades(snapshot.grades);
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        showToast.error("حدث خطأ أثناء جلب البيانات");
       } finally {
-        if (active) setIsLoading(false);
+        if (!controller.signal.aborted) setIsLoading(false);
       }
     })();
     return () => {
-      active = false;
+      controller.abort();
       codesAbortRef.current?.abort();
     };
   }, []);

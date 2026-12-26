@@ -5,9 +5,10 @@ import {
   GradeNavigationRail,
   MasterDetailLayout,
 } from "@/components/admin/navigation";
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import CodeManager from "@/components/admin/sessions/CodeManager";
 import SessionForm from "@/components/admin/sessions/SessionForm";
+import SessionStatusBadge from "@/components/admin/sessions/SessionStatusBadge";
 import { usePinnedGrades } from "@/hooks/usePinnedGrades";
 import {
   type LiveSession,
@@ -29,30 +30,6 @@ import {
   Video,
   X,
 } from "lucide-react";
-
-function SessionStatusPill({ status }: { status: LiveSession["status"] }) {
-  if (status === "Live") {
-    return (
-      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#06D6A0]/15 text-emerald-800 border border-[#06D6A0]/35">
-        <span className="w-2 h-2 rounded-full bg-[#06D6A0] animate-pulse" />
-        مباشرة الآن
-      </span>
-    );
-  }
-  if (status === "Upcoming") {
-    return (
-      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FFC43D]/25 text-amber-950 border border-[#FFC43D]/45">
-        <Clock className="w-3 h-3" />
-        قادمة
-      </span>
-    );
-  }
-  return (
-    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-gray-200/80 text-gray-600">
-      انتهت
-    </span>
-  );
-}
 
 function SessionAttendanceBar({ session }: { session: LiveSession }) {
   const { redeemedCodes, totalGenerated, attendanceRate } = session.analytics;
@@ -404,7 +381,7 @@ export default function AdminSessionsPage() {
                           <h3 className="font-extrabold text-sm sm:text-base text-[#1A1A1A] group-hover:text-[#1B9AAA] transition-colors">
                             {session.title}
                           </h3>
-                          <SessionStatusPill status={session.status} />
+                          <SessionStatusBadge status={session.status} />
                           {customSlug && (
                             <span
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono bg-[#1B9AAA]/10 text-[#1B9AAA]"

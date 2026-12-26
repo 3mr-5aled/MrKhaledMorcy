@@ -1,8 +1,10 @@
 "use client";
 
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import {
   formatFileBytes,
   formatFileDate,
+  getFileUsageMeta,
   type FileRecord,
 } from "@/hooks/useFiles";
 import showToast from "@/lib/toast";
@@ -18,26 +20,13 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 interface FilePreviewModalProps {
   file: FileRecord;
   onClose: () => void;
   onOpenVersions: (file: FileRecord) => void;
   onDelete: (fileId: string) => void;
-}
-
-function getUsageLabel(usedIn: string): string {
-  switch (usedIn) {
-    case "ANSWER":
-      return "ملفات الإجابات";
-    case "QUIZ":
-      return "ملفات الاختبارات";
-    case "STUDENT":
-      return "صور المتصدرين";
-    default:
-      return "ملفات أخرى";
-  }
 }
 
 export function FilePreviewModal({
@@ -48,13 +37,7 @@ export function FilePreviewModal({
 }: FilePreviewModalProps) {
   const [copied, setCopied] = useState(false);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   const safeHref = toSafeHref(file.path);
   const isImage = file.type === "IMAGE" || file.type === "THUMBNAIL";
@@ -96,7 +79,7 @@ export function FilePreviewModal({
                 {file.originalName}
               </h2>
               <p className="text-xs text-white/85">
-                {getUsageLabel(file.usedIn)} • {formatFileBytes(file.size)}
+                {getFileUsageMeta(file.usedIn).longLabel} • {formatFileBytes(file.size)}
               </p>
             </div>
           </div>

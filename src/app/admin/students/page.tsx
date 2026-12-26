@@ -6,7 +6,7 @@ import {
   GradeNavigationRail,
   MasterDetailLayout,
 } from "@/components/admin/navigation";
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import StudentForm from "@/components/admin/students/StudentForm";
 import { usePinnedGrades } from "@/hooks/usePinnedGrades";
 import {

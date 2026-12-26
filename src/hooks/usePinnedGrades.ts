@@ -59,6 +59,16 @@ function writePinnedIds(next: string[]) {
   }
 }
 
+export function selectPinnedGrades<T extends { id: string }>(
+  grades: readonly T[],
+  pinnedIds: readonly string[],
+): T[] {
+  const byId = new Map(grades.map((g) => [g.id, g]));
+  return pinnedIds
+    .map((id) => byId.get(id))
+    .filter((g): g is T => Boolean(g));
+}
+
 export function usePinnedGrades() {
   const pinnedIds = useSyncExternalStore(
     subscribe,

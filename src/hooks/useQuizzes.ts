@@ -53,6 +53,29 @@ export function getQuizUnitId(quiz: AdminQuizItem): string {
   return quiz.unitId || quiz.lesson?.unitId || "";
 }
 
+async function fetchQuizzesSnapshot(signal?: AbortSignal) {
+  const [quizzesRes, gradesRes] = await Promise.all([
+    fetch("/api/quizzes", { signal }),
+    fetch("/api/grades", { signal }),
+  ]);
+
+  if (!quizzesRes.ok || !gradesRes.ok) {
+    throw new Error("Failed to fetch data");
+  }
+
+  const [quizzesData, gradesData] = await Promise.all([
+    quizzesRes.json(),
+    gradesRes.json(),
+  ]);
+
+  return {
+    quizzes: (Array.isArray(quizzesData)
+      ? quizzesData
+      : []) as AdminQuizItem[],
+    grades: (Array.isArray(gradesData) ? gradesData : []) as Grade[],
+  };
+}
+
 export function useQuizzes() {
   const [quizzes, setQuizzes] = useState<AdminQuizItem[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
@@ -116,25 +139,9 @@ export function useQuizzes() {
 
   const fetchData = useCallback(async () => {
     try {
-      const [quizzesRes, gradesRes] = await Promise.all([
-        fetch("/api/quizzes"),
-        fetch("/api/grades"),
-      ]);
-
-      if (!quizzesRes.ok || !gradesRes.ok) {
-        throw new Error("Failed to fetch data");
-      }
-
-      const [quizzesData, gradesData] = await Promise.all([
-        quizzesRes.json(),
-        gradesRes.json(),
-      ]);
-
-      const safeQuizzes: AdminQuizItem[] = Array.isArray(quizzesData)
-        ? quizzesData
-        : [];
-      setQuizzes(safeQuizzes);
-      setGrades(Array.isArray(gradesData) ? gradesData : []);
+      const snapshot = await fetchQuizzesSnapshot();
+      setQuizzes(snapshot.quizzes);
+      setGrades(snapshot.grades);
     } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
     } finally {
@@ -146,23 +153,10 @@ export function useQuizzes() {
     const controller = new AbortController();
     void (async () => {
       try {
-        const [quizzesRes, gradesRes] = await Promise.all([
-          fetch("/api/quizzes", { signal: controller.signal }),
-          fetch("/api/grades", { signal: controller.signal }),
-        ]);
-
-        if (!quizzesRes.ok || !gradesRes.ok) {
-          throw new Error("Failed to fetch data");
-        }
-
-        const [quizzesData, gradesData] = await Promise.all([
-          quizzesRes.json(),
-          gradesRes.json(),
-        ]);
+        const snapshot = await fetchQuizzesSnapshot(controller.signal);
         if (controller.signal.aborted) return;
-
-        setQuizzes(Array.isArray(quizzesData) ? quizzesData : []);
-        setGrades(Array.isArray(gradesData) ? gradesData : []);
+        setQuizzes(snapshot.quizzes);
+        setGrades(snapshot.grades);
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") return;
         showToast.error("حدث خطأ أثناء جلب البيانات");

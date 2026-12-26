@@ -1,5 +1,7 @@
 "use client";
 
+import { useEscapeKey } from "@/hooks/useEscapeKey";
+import { getStudentAnswerCategoryHeading } from "@/lib/contentCategory";
 import { getTimeRemaining } from "@/lib/dateUtils";
 import { toSafeHref } from "@/lib/urlSafety";
 import type { Answer, AnswerFormData } from "@/types/entities";
@@ -20,7 +22,7 @@ import {
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 export type StudentAnswerPreviewData = Pick<
   AnswerFormData,
@@ -68,23 +70,7 @@ interface StudentAnswerPreviewModalProps {
   onClose: () => void;
 }
 
-function getStudentCategoryHeading(
-  categoryType: AnswerFormData["categoryType"],
-  customTitle: string,
-): string {
-  switch (categoryType) {
-    case "LESSON":
-      return "إجابات الدروس";
-    case "UNIT_EXERCISE":
-      return "تمارين على الوحدة";
-    case "EXAM":
-      return "امتحانات";
-    case "OTHER":
-      return customTitle.trim() || "أخرى";
-    default:
-      return "الإجابات";
-  }
-}
+const getStudentCategoryHeading = getStudentAnswerCategoryHeading;
 
 function PreviewCardImage({
   thumbnail,
@@ -139,18 +125,13 @@ export function StudentAnswerPreviewModal({
     setInternalLightboxImage(imagePath);
   };
 
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      if (internalLightboxImage) {
-        setInternalLightboxImage(null);
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [internalLightboxImage, onClose]);
+  useEscapeKey(() => {
+    if (internalLightboxImage) {
+      setInternalLightboxImage(null);
+    } else {
+      onClose();
+    }
+  });
 
   const safePdfUrl = formData.type === "PDF" ? toSafeHref(formData.url) : null;
   const safeExternalUrl = toSafeHref(formData.externalUrl);

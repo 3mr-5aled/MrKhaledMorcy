@@ -11,6 +11,7 @@ import {
 } from "@/components/admin/navigation";
 import { useAnswers } from "@/hooks/useAnswers";
 import { usePinnedGrades } from "@/hooks/usePinnedGrades";
+import { getContentCategoryLabel } from "@/lib/contentCategory";
 import { formatEgyptDate, getTimeRemaining } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import type { Answer } from "@/types/entities";
@@ -44,18 +45,7 @@ function buildAnswerPublicUrl(answer: Answer): string | null {
 }
 
 function getCategoryLabel(answer: Answer): string {
-  switch (answer.categoryType) {
-    case "LESSON":
-      return "درس";
-    case "UNIT_EXERCISE":
-      return "تمارين وحدة";
-    case "EXAM":
-      return "امتحان";
-    case "OTHER":
-      return answer.customTitle || "أخرى";
-    default:
-      return answer.categoryType;
-  }
+  return getContentCategoryLabel(answer.categoryType, answer.customTitle);
 }
 
 export default function AdminAnswersPage() {

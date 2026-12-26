@@ -1,12 +1,13 @@
 "use client";
 
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type {
   Grade,
   LiveSession,
   SessionFormState,
 } from "@/hooks/useSessions";
 import { Loader2, Video, X } from "lucide-react";
-import React, { useEffect } from "react";
+import React from "react";
 
 interface SessionFormProps {
   formData: SessionFormState;
@@ -27,15 +28,7 @@ export default function SessionForm({
   onSubmit,
   onClose,
 }: SessionFormProps) {
-  useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !isSubmitting) {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isSubmitting, onClose]);
+  useEscapeKey(onClose, !isSubmitting);
 
   return (
     <div

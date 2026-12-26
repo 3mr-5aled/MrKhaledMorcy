@@ -1,6 +1,6 @@
 "use client";
 
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { buildResultWhatsAppUrl } from "@/lib/phoneUtils";
 import {

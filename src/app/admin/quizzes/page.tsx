@@ -6,10 +6,11 @@ import {
   GradeNavigationRail,
   MasterDetailLayout,
 } from "@/components/admin/navigation";
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import QuizForm from "@/components/admin/quizzes/QuizForm";
 import { usePinnedGrades } from "@/hooks/usePinnedGrades";
 import { useQuizzes } from "@/hooks/useQuizzes";
+import { getContentCategoryLabel } from "@/lib/contentCategory";
 import { getTimeRemaining } from "@/lib/dateUtils";
 import { toSafeHref } from "@/lib/urlSafety";
 import {
@@ -33,20 +34,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 
-function getCategoryLabel(category: string, customTitle?: string | null) {
-  switch (category) {
-    case "LESSON":
-      return "درس";
-    case "UNIT_EXERCISE":
-      return "تمارين وحدة";
-    case "EXAM":
-      return "امتحان";
-    case "OTHER":
-      return customTitle || "أخرى";
-    default:
-      return category;
-  }
-}
+const getCategoryLabel = getContentCategoryLabel;
 
 export default function AdminQuizzesPage() {
   const router = useRouter();

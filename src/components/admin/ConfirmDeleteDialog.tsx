@@ -1,7 +1,7 @@
 "use client";
 
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import { AlertTriangle, Loader2, Trash2 } from "lucide-react";
-import { useEffect } from "react";
 
 interface ConfirmDeleteDialogProps {
   title: string;
@@ -22,15 +22,7 @@ export default function ConfirmDeleteDialog({
   onConfirm,
   onCancel,
 }: ConfirmDeleteDialogProps) {
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !isDeleting) {
-        onCancel();
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isDeleting, onCancel]);
+  useEscapeKey(onCancel, !isDeleting);
 
   return (
     <div

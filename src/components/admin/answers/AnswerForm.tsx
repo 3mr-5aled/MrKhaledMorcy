@@ -1,6 +1,6 @@
 "use client";
 
-import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import { StudentAnswerPreviewModal } from "@/components/admin/answers/StudentAnswerPreviewModal";
 import { useAnswerEditor } from "@/hooks/useAnswerEditor";
 import { getTimeRemaining } from "@/lib/dateUtils";
