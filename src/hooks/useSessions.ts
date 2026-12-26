@@ -1,7 +1,6 @@
-import { useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useState, useMemo } from "react";
 import showToast from "@/lib/toast";
 import { isHttpUrl } from "@/lib/urlSafety";
-import * as XLSX from "xlsx";
 
 export interface Grade {
   id: string;
@@ -121,8 +120,56 @@ export function useSessions() {
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isExportingAttendance, setIsExportingAttendance] = useState(false);
 
+  const fetchInitialData = useCallback(async () => {
+    try {
+      const [sessionsRes, gradesRes] = await Promise.all([
+        fetch("/api/sessions"),
+        fetch("/api/grades"),
+      ]);
+      if (!sessionsRes.ok || !gradesRes.ok) {
+        throw new Error("Failed to fetch sessions");
+      }
+      const [sessionsData, gradesData] = await Promise.all([
+        sessionsRes.json(),
+        gradesRes.json(),
+      ]);
+
+      setSessions(Array.isArray(sessionsData) ? sessionsData : []);
+      setGrades(Array.isArray(gradesData) ? gradesData : []);
+    } catch {
+      showToast.error("حدث خطأ أثناء جلب البيانات");
+    } finally {
+      setIsLoading(false);
+    }
+  }, []);
+
   useEffect(() => {
-    fetchInitialData();
+    let active = true;
+    void (async () => {
+      try {
+        const [sessionsRes, gradesRes] = await Promise.all([
+          fetch("/api/sessions"),
+          fetch("/api/grades"),
+        ]);
+        if (!sessionsRes.ok || !gradesRes.ok) {
+          throw new Error("Failed to fetch sessions");
+        }
+        const [sessionsData, gradesData] = await Promise.all([
+          sessionsRes.json(),
+          gradesRes.json(),
+        ]);
+        if (!active) return;
+        setSessions(Array.isArray(sessionsData) ? sessionsData : []);
+        setGrades(Array.isArray(gradesData) ? gradesData : []);
+      } catch {
+        if (active) showToast.error("حدث خطأ أثناء جلب البيانات");
+      } finally {
+        if (active) setIsLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
   const filteredSessions = useMemo(() => {
@@ -145,26 +192,6 @@ export function useSessions() {
       return true;
     });
   }, [codes, codeFilter]);
-
-  const fetchInitialData = async () => {
-    try {
-      const [sessionsRes, gradesRes] = await Promise.all([
-        fetch("/api/sessions"),
-        fetch("/api/grades"),
-      ]);
-      const [sessionsData, gradesData] = await Promise.all([
-        sessionsRes.json(),
-        gradesRes.json(),
-      ]);
-
-      setSessions(sessionsData);
-      setGrades(gradesData);
-    } catch {
-      showToast.error("حدث خطأ أثناء جلب البيانات");
-    } finally {
-      setIsLoading(false);
-    }
-  };
 
   const resetForm = () => {
     setFormData(emptyForm);
@@ -379,46 +406,45 @@ export function useSessions() {
     }
   };
 
+  const downloadSessionWorkbook = async (
+    format: "codes-xlsx" | "attendance-xlsx",
+    filename: string,
+  ) => {
+    if (!selectedSession) return;
+    const response = await fetch(
+      `/api/sessions/${selectedSession.id}/export?format=${format}`,
+    );
+    if (!response.ok) {
+      let message = "حدث خطأ أثناء التصدير";
+      try {
+        const data = await response.json();
+        if (data?.error) message = data.error;
+      } catch {
+        // Ignore JSON parse errors on non-JSON error responses
+      }
+      throw new Error(message);
+    }
+
+    const blob = await response.blob();
+    const objectUrl = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = objectUrl;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(objectUrl);
+  };
+
   const exportExcel = async () => {
     if (!selectedSession) return;
 
     setIsExportingExcel(true);
     try {
-      const response = await fetch(`/api/sessions/${selectedSession.id}/export`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "حدث خطأ أثناء التصدير");
-      }
-
-      const summaryRows = [
-        ["Session", data.session.title],
-        ["Grade", data.session.grade],
-        ["Date", data.session.sessionDateTime],
-        ["Generated Codes", data.analytics.totalGenerated],
-        ["Redeemed Codes", data.analytics.redeemedCodes],
-        ["Unused Codes", data.analytics.unusedCodes],
-        ["Attendance Rate", `${data.analytics.attendanceRate}%`],
-      ];
-      const codeRows = data.codes.map((item: ExportCodeRow) => ({
-        Code: item.code,
-        Redeemed: item.isRedeemed ? "Yes" : "No",
-        "Redeemed At": item.redeemedAt,
-        "Entered At": item.enteredAt,
-      }));
-
-      const workbook = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.aoa_to_sheet(summaryRows),
-        "Summary",
+      await downloadSessionWorkbook(
+        "codes-xlsx",
+        `${selectedSession.title}-codes.xlsx`,
       );
-      XLSX.utils.book_append_sheet(
-        workbook,
-        XLSX.utils.json_to_sheet(codeRows),
-        "Codes",
-      );
-      XLSX.writeFile(workbook, `${selectedSession.title}-codes.xlsx`);
     } catch (error) {
       showToast.error(getErrorMessage(error, "حدث خطأ أثناء التصدير"));
     } finally {
@@ -431,30 +457,10 @@ export function useSessions() {
 
     setIsExportingAttendance(true);
     try {
-      const response = await fetch(`/api/sessions/${selectedSession.id}/export`);
-      const data = await response.json();
-
-      if (!response.ok) {
-        throw new Error(data.error || "حدث خطأ أثناء التصدير");
-      }
-
-      const sheetRows = data.codes.map((item: ExportCodeRow, index: number) => ({
-        "Serial Number": index + 1,
-        "Name": "",
-        "Session Code": item.code,
-      }));
-
-      const workbook = XLSX.utils.book_new();
-      const worksheet = XLSX.utils.json_to_sheet(sheetRows);
-
-      worksheet["!cols"] = [
-        { wch: 15 },
-        { wch: 35 },
-        { wch: 25 }
-      ];
-
-      XLSX.utils.book_append_sheet(workbook, worksheet, "Attendance Sheet");
-      XLSX.writeFile(workbook, `${selectedSession.title}-attendance-sheet.xlsx`);
+      await downloadSessionWorkbook(
+        "attendance-xlsx",
+        `${selectedSession.title}-attendance-sheet.xlsx`,
+      );
     } catch (error) {
       showToast.error(getErrorMessage(error, "حدث خطأ أثناء التصدير"));
     } finally {

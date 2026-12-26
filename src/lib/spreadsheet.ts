@@ -1,7 +1,9 @@
 /**
- * Escapes spreadsheet formula-triggering prefixes (=, +, -, @) to prevent CSV/XLSX formula injection.
+ * Escapes spreadsheet formula-triggering prefixes (=, +, -, @, |, or leading
+ * whitespace/tab/CR/LF before a trigger, or bare leading tab/CR/LF) to prevent
+ * CSV/XLSX formula injection in Excel and Google Sheets.
  */
 export function sanitizeSpreadsheetCell(value: string): string {
   if (!value) return value;
-  return /^[\t\r\n]*[=+\-@]/.test(value) ? `'${value}` : value;
+  return /^[\s\t\r\n]*[=+\-@|]|^[\t\r\n]/.test(value) ? `'${value}` : value;
 }

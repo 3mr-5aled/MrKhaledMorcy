@@ -1,12 +1,11 @@
 import { apiError, withAdminGuard } from "@/lib/apiResponse";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { createExcelBuffer } from "@/lib/excelExport";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { computeQuizAnalytics } from "@/lib/quizEvaluation";
 import { stripRichTextToPlainText } from "@/lib/quizRichText";
-import { sanitizeSpreadsheetCell } from "@/lib/spreadsheet";
 import { NextResponse } from "next/server";
-import * as XLSX from "xlsx";
 
 const STATUS_LABELS: Record<string, string> = {
   AUTO_GRADED: "مصحح تلقائياً",
@@ -40,9 +39,9 @@ export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
 
     const attemptRows = quiz.attempts.map((a, index) => ({
       "#": index + 1,
-      "اسم الطالب": sanitizeSpreadsheetCell(a.participant.name),
-      "رقم التليفون": sanitizeSpreadsheetCell(a.participant.phone),
-      "رقم ولي الأمر": sanitizeSpreadsheetCell(a.participant.parentPhone || "—"),
+      "اسم الطالب": a.participant.name,
+      "رقم التليفون": a.participant.phone,
+      "رقم ولي الأمر": a.participant.parentPhone || "—",
       "رقم المحاولة": a.attemptNumber,
       "درجة التلقائي": a.autoScore,
       "درجة المقالي": a.manualScore,
@@ -56,9 +55,7 @@ export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
     const { questionStats } = computeQuizAnalytics(quiz.questions, quiz.attempts);
     const questionRows = questionStats.map((stat, idx) => ({
       "رقم السؤال": idx + 1,
-      "السؤال": sanitizeSpreadsheetCell(
-        stripRichTextToPlainText(stat.prompt, { singleLine: true }),
-      ),
+      "السؤال": stripRichTextToPlainText(stat.prompt, { singleLine: true }),
       "النوع": stat.type,
       "الدرجة": stat.points,
       "عدد الإجابات": stat.totalResponses,
@@ -66,18 +63,25 @@ export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
       "نسبة النجاح %": stat.accuracyRate,
     }));
 
-    const wb = XLSX.utils.book_new();
-    const wsAttempts = XLSX.utils.json_to_sheet(
-      attemptRows.length > 0 ? attemptRows : [{ ملاحظة: "لا توجد محاولات بعد" }],
-    );
-    const wsQuestions = XLSX.utils.json_to_sheet(
-      questionRows.length > 0 ? questionRows : [{ ملاحظة: "لا توجد أسئلة" }],
-    );
+    const buffer = await createExcelBuffer([
+      {
+        name: "نتائج الطلاب",
+        rightToLeft: true,
+        rows:
+          attemptRows.length > 0
+            ? attemptRows
+            : [{ ملاحظة: "لا توجد محاولات بعد" }],
+      },
+      {
+        name: "تحليل الأسئلة",
+        rightToLeft: true,
+        rows:
+          questionRows.length > 0
+            ? questionRows
+            : [{ ملاحظة: "لا توجد أسئلة" }],
+      },
+    ]);
 
-    XLSX.utils.book_append_sheet(wb, wsAttempts, "نتائج الطلاب");
-    XLSX.utils.book_append_sheet(wb, wsQuestions, "تحليل الأسئلة");
-
-    const buffer = XLSX.write(wb, { type: "buffer", bookType: "xlsx" }) as Buffer;
     const safeFilename = encodeURIComponent(`quiz-${quiz.title}-results.xlsx`);
 
     return new NextResponse(new Uint8Array(buffer), {
