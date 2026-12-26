@@ -138,8 +138,12 @@ export async function POST(request: Request) {
     );
 
     const result = await db.$transaction(async (tx) => {
-      const lockKey = `${quiz.id}:${normalizedPhone}`;
-      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+      // Lock per-phone first to serialize concurrent first-time participant creation
+      // across different quizzes, then lock per-(quiz, phone) for attempt quota enforcement.
+      const participantLockKey = `participant:${normalizedPhone}`;
+      const quizLockKey = `quiz:${quiz.id}:${normalizedPhone}`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${participantLockKey}))`;
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${quizLockKey}))`;
 
       const existingParticipant = await tx.quizParticipant.findUnique({
         where: { phone: normalizedPhone },
@@ -162,27 +166,24 @@ export async function POST(request: Request) {
         }
       }
 
-      const participant = existingParticipant
-        ? await tx.quizParticipant.update({
-            where: { id: existingParticipant.id },
-            data: {
-              ...(!existingParticipant.name.trim() && { name: data.name }),
-              ...(!existingParticipant.parentPhone &&
-                normalizedParentPhone !== null && {
-                  parentPhone: normalizedParentPhone,
-                }),
-              ...(!existingParticipant.gradeId &&
-                quiz.gradeId && { gradeId: quiz.gradeId }),
-            },
-          })
-        : await tx.quizParticipant.create({
-            data: {
-              phone: normalizedPhone,
-              name: data.name,
+      const participant = await tx.quizParticipant.upsert({
+        where: { phone: normalizedPhone },
+        create: {
+          phone: normalizedPhone,
+          name: data.name,
+          parentPhone: normalizedParentPhone,
+          gradeId: quiz.gradeId ?? null,
+        },
+        update: {
+          ...(!existingParticipant?.name.trim() && { name: data.name }),
+          ...(!existingParticipant?.parentPhone &&
+            normalizedParentPhone !== null && {
               parentPhone: normalizedParentPhone,
-              gradeId: quiz.gradeId ?? null,
-            },
-          });
+            }),
+          ...(!existingParticipant?.gradeId &&
+            quiz.gradeId && { gradeId: quiz.gradeId }),
+        },
+      });
 
       const gradedRows = quiz.questions.map((q) => {
         const input = answerInputMap.get(q.id);

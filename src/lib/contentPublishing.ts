@@ -263,6 +263,22 @@ export async function resolveCurriculumPlacement(
   return { lessonId, unitId, gradeId };
 }
 
+export const VALID_CATEGORY_TYPES = [
+  "LESSON",
+  "UNIT_EXERCISE",
+  "EXAM",
+  "OTHER",
+] as const;
+
+export function isValidCategoryType(
+  value: string | null | undefined,
+): value is CategoryType {
+  return (
+    typeof value === "string" &&
+    (VALID_CATEGORY_TYPES as readonly string[]).includes(value)
+  );
+}
+
 /** Builds the canonical Prisma where filter for Study Answers and Quizzes. */
 export function buildCurriculumFilter(params: {
   lessonId?: string | null;
@@ -273,8 +289,8 @@ export function buildCurriculumFilter(params: {
 }) {
   const where: Record<string, unknown> = {};
 
-  if (params.categoryType) {
-    where.categoryType = params.categoryType as CategoryType;
+  if (params.categoryType && isValidCategoryType(params.categoryType)) {
+    where.categoryType = params.categoryType;
   }
 
   if (!params.isAdmin) {
