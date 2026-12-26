@@ -122,6 +122,7 @@ export function useQuizBuilder(quizId?: string) {
 
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [isRegrading, setIsRegrading] = useState(false);
   const [isCreatingUnit, setIsCreatingUnit] = useState(false);
   const [isCreatingLesson, setIsCreatingLesson] = useState(false);
@@ -632,6 +633,27 @@ export function useQuizBuilder(quizId?: string) {
   const handleUnpublish = () =>
     handleSave({ status: "DRAFT", publishAt: "" });
 
+  const handleDeleteQuiz = async () => {
+    if (!quizId || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      const res = await fetch(`/api/quizzes/${quizId}`, {
+        method: "DELETE",
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(json.error || "تعذر حذف الاختبار");
+      }
+      showToast.success("تم حذف الاختبار بنجاح");
+      router.push("/admin/quizzes");
+    } catch (err) {
+      showToast.error(
+        err instanceof Error ? err.message : "حدث خطأ أثناء حذف الاختبار",
+      );
+      setIsDeleting(false);
+    }
+  };
+
   const handleCopyLink = async () => {
     if (!quizId) return;
     const url = `${window.location.origin}/quizzes/${quizId}`;
@@ -669,6 +691,7 @@ export function useQuizBuilder(quizId?: string) {
     lessons,
     isLoading,
     isSaving,
+    isDeleting,
     isRegrading,
     isCreatingUnit,
     isCreatingLesson,
@@ -693,6 +716,7 @@ export function useQuizBuilder(quizId?: string) {
     handlePublishNow,
     handleUnpublish,
     handleRegrade,
+    handleDeleteQuiz,
     handleCopyLink,
   };
 }

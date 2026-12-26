@@ -9,21 +9,20 @@ import QuizForm from "@/components/admin/quizzes/QuizForm";
 import Link from "next/link";
 import {
   Pencil,
-  Trash2,
   Share2,
   ExternalLink,
   Plus,
   AlertTriangle,
-  BarChart3,
   Copy,
   Eye,
   EyeOff,
   Globe,
   Sparkles,
-  FileSpreadsheet,
 } from "lucide-react";
+import { useRouter } from "next/navigation";
 
 export default function AdminQuizzesPage() {
+  const router = useRouter();
   const {
     grades,
     units,
@@ -246,11 +245,24 @@ export default function AdminQuizzesPage() {
                   </td>
                 </tr>
               ) : (
-                paginatedQuizzes.map((quiz) => (
-                  <tr key={quiz.id} className="hover:bg-gray-50">
+                paginatedQuizzes.map((quiz) => {
+                  const openQuiz = () => {
+                    if (quiz.mode === "GOOGLE_FORM") {
+                      handleEdit(quiz);
+                    } else {
+                      router.push(`/admin/quizzes/${quiz.id}/edit`);
+                    }
+                  };
+
+                  return (
+                  <tr
+                    key={quiz.id}
+                    onClick={openQuiz}
+                    className="hover:bg-[#1B9AAA]/[0.04] cursor-pointer transition-colors group"
+                  >
                     <td className="px-6 py-4">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-semibold text-gray-900">
+                        <span className="font-semibold text-gray-900 group-hover:text-[#1B9AAA] transition-colors">
                           {quiz.title}
                         </span>
                         {quiz.mode === "GOOGLE_FORM" ? (
@@ -265,6 +277,7 @@ export default function AdminQuizzesPage() {
                         {(quiz.pendingReviewCount ?? 0) > 0 && (
                           <Link
                             href={`/admin/quizzes/${quiz.id}/analytics?tab=grading`}
+                            onClick={(e) => e.stopPropagation()}
                             className="px-2 py-0.5 rounded-full text-xs font-bold bg-[#FFC43D]/20 text-amber-800 hover:bg-[#FFC43D]/30"
                           >
                             {quiz.pendingReviewCount} بانتظار التصحيح
@@ -289,11 +302,15 @@ export default function AdminQuizzesPage() {
                     <td className="px-6 py-4 text-sm text-gray-600">
                       {quiz.duration ? `${quiz.duration} دقيقة` : "-"}
                     </td>
-                    <td className="px-6 py-4">
+                    <td
+                      className="px-6 py-4"
+                      onClick={(e) => e.stopPropagation()}
+                    >
                       <div className="flex flex-wrap items-center gap-2">
                         {getStatusBadge(quiz.status, quiz.publishAt)}
                         {quiz.status !== "PUBLISHED" || !quiz.isVisible ? (
                           <button
+                            type="button"
                             onClick={() => handleTogglePublish(quiz)}
                             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#06D6A0]/15 text-emerald-800 hover:bg-[#06D6A0]/25 transition-colors"
                             title="نشر الاختبار فوراً للطلاب"
@@ -303,6 +320,7 @@ export default function AdminQuizzesPage() {
                           </button>
                         ) : (
                           <button
+                            type="button"
                             onClick={() => handleTogglePublish(quiz)}
                             className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-semibold text-gray-500 hover:bg-gray-100 transition-colors"
                             title="إيقاف النشر (تحويل لمسودة)"
@@ -321,88 +339,78 @@ export default function AdminQuizzesPage() {
                             ? quiz.grade.name
                             : "-"}
                     </td>
-                    <td className="px-6 py-4">
-                      <div className="flex items-center gap-3">
+                    <td
+                      className="px-6 py-4"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <div className="flex items-center gap-2">
                         {quiz.mode === "GOOGLE_FORM" ? (
-                          <button
-                            onClick={() => handleEdit(quiz)}
-                            className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
-                            title="تعديل"
-                          >
-                            <Pencil className="w-5 h-5" />
-                          </button>
+                          <>
+                            {toSafeHref(quiz.googleFormUrl) && (
+                              <a
+                                href={toSafeHref(quiz.googleFormUrl)!}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="p-2 rounded-xl bg-[#FFC43D]/20 text-amber-800 hover:bg-[#FFC43D]/35 transition-colors"
+                                title="معاينة النموذج"
+                                aria-label={`معاينة ${quiz.title}`}
+                              >
+                                <ExternalLink className="w-4 h-4" />
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => handleEdit(quiz)}
+                              className="p-2 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] hover:bg-[#1B9AAA] hover:text-white transition-colors"
+                              title="تعديل الاختبار"
+                              aria-label={`تعديل ${quiz.title}`}
+                            >
+                              <Pencil className="w-4 h-4" />
+                            </button>
+                          </>
                         ) : (
                           <>
                             <Link
                               href={`/admin/quizzes/${quiz.id}/preview`}
-                              className="text-amber-600 hover:text-amber-700 transition-colors"
-                              title="معاينة الاختبار قبل النشر"
+                              className="p-2 rounded-xl bg-[#FFC43D]/20 text-amber-800 hover:bg-[#FFC43D]/35 transition-colors"
+                              title="معاينة الاختبار"
+                              aria-label={`معاينة ${quiz.title}`}
                             >
-                              <Eye className="w-5 h-5" />
+                              <Eye className="w-4 h-4" />
                             </Link>
                             <Link
                               href={`/admin/quizzes/${quiz.id}/edit`}
-                              className="text-[#1B9AAA] hover:text-[#06D6A0] transition-colors"
-                              title="تعديل الأسئلة والإعدادات"
+                              className="p-2 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] hover:bg-[#1B9AAA] hover:text-white transition-colors"
+                              title="تعديل الاختبار"
+                              aria-label={`تعديل ${quiz.title}`}
                             >
-                              <Pencil className="w-5 h-5" />
-                            </Link>
-                            <Link
-                              href={`/admin/quizzes/${quiz.id}/analytics`}
-                              className="text-emerald-600 hover:text-emerald-700 transition-colors"
-                              title="التحليلات والتصحيح"
-                            >
-                              <BarChart3 className="w-5 h-5" />
+                              <Pencil className="w-4 h-4" />
                             </Link>
                           </>
                         )}
                         <button
+                          type="button"
                           onClick={() => handleCopyLink(quiz.id)}
-                          className="text-gray-600 hover:text-[#1B9AAA] transition-colors"
+                          className="p-2 rounded-xl bg-gray-100 text-gray-600 hover:bg-[#1B9AAA]/12 hover:text-[#1B9AAA] transition-colors"
                           title="نسخ رابط الاختبار"
+                          aria-label={`نسخ رابط ${quiz.title}`}
                         >
-                          <Copy className="w-5 h-5" />
+                          <Copy className="w-4 h-4" />
                         </button>
                         <button
+                          type="button"
                           onClick={() => handleShare(quiz.id)}
-                          className="text-[#9B59B6] hover:text-[#8E44AD] transition-colors"
-                          title="مشاركة"
+                          className="p-2 rounded-xl bg-[#06D6A0]/15 text-emerald-700 hover:bg-[#06D6A0] hover:text-white transition-colors"
+                          title="نشر الرابط"
+                          aria-label={`نشر رابط ${quiz.title}`}
                         >
-                          <Share2 className="w-5 h-5" />
+                          <Share2 className="w-4 h-4" />
                         </button>
-                        <button
-                          onClick={() =>
-                            setDeleteConfirm({ show: true, id: quiz.id })
-                          }
-                          className="text-[#EF476F] hover:text-red-600 transition-colors"
-                          title="حذف"
-                        >
-                          <Trash2 className="w-5 h-5" />
-                        </button>
-                        {quiz.mode === "GOOGLE_FORM" &&
-                        toSafeHref(quiz.googleFormUrl) ? (
-                          <a
-                            href={toSafeHref(quiz.googleFormUrl)!}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[#FFC43D] hover:text-[#EF476F] transition-colors"
-                            title="فتح النموذج"
-                          >
-                            <ExternalLink className="w-5 h-5" />
-                          </a>
-                        ) : (
-                          <a
-                            href={`/api/quizzes/${quiz.id}/export`}
-                            className="text-gray-600 hover:text-[#1B9AAA] transition-colors"
-                            title="تصدير Excel"
-                          >
-                            <FileSpreadsheet className="w-5 h-5" />
-                          </a>
-                        )}
                       </div>
                     </td>
                   </tr>
-                ))
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -450,6 +458,16 @@ export default function AdminQuizzesPage() {
           handleUnitChange={handleUnitChange}
           editingQuiz={editingQuiz}
           onSubmit={handleSubmit}
+          onDeleteRequest={
+            editingQuiz
+              ? () => {
+                  const id = editingQuiz.id;
+                  setShowForm(false);
+                  resetForm();
+                  setDeleteConfirm({ show: true, id });
+                }
+              : undefined
+          }
           onClose={() => {
             setShowForm(false);
             resetForm();

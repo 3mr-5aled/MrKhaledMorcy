@@ -3,7 +3,7 @@ import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import { AdminQuizItem, QuizFormData } from "@/hooks/useQuizzes";
 import type { Grade, Lesson, Unit } from "@/types/entities";
-import { X } from "lucide-react";
+import { Trash2, X } from "lucide-react";
 
 interface QuizFormProps {
   formData: QuizFormData;
@@ -17,6 +17,7 @@ interface QuizFormProps {
   handleUnitChange: (unitId: string) => void;
   editingQuiz: AdminQuizItem | null;
   onSubmit: (e: React.FormEvent) => void;
+  onDeleteRequest?: () => void;
   onClose: () => void;
 }
 
@@ -32,6 +33,7 @@ export default function QuizForm({
   handleUnitChange,
   editingQuiz,
   onSubmit,
+  onDeleteRequest,
   onClose,
 }: QuizFormProps) {
   return (
@@ -299,7 +301,17 @@ export default function QuizForm({
           </div>
 
           {/* Form Actions */}
-          <div className="flex gap-4 pt-4 border-t border-gray-200">
+          <div className="flex flex-wrap gap-3 pt-4 border-t border-gray-200">
+            {editingQuiz && onDeleteRequest && (
+              <button
+                type="button"
+                onClick={onDeleteRequest}
+                className="px-4 py-3 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white font-bold transition-all inline-flex items-center gap-2"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>حذف الاختبار</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onClose}

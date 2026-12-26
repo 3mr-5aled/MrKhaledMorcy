@@ -3,6 +3,7 @@
 import QuickActionsDropdown, {
   type QuickActionItem,
 } from "@/components/admin/QuickActionsDropdown";
+import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
 import JsonImportModal from "@/components/admin/quizzes/JsonImportModal";
 import QuizPreviewShell from "@/components/admin/quizzes/QuizPreviewShell";
 import SectionEditor from "@/components/admin/quizzes/SectionEditor";
@@ -25,6 +26,7 @@ import {
   Copy,
   Eye,
   EyeOff,
+  FileSpreadsheet,
   Globe,
   Loader2,
   Plus,
@@ -32,6 +34,7 @@ import {
   Save,
   Settings,
   Sparkles,
+  Trash2,
 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
@@ -51,6 +54,7 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
     lessons,
     isLoading,
     isSaving,
+    isDeleting,
     isRegrading,
     isCreatingUnit,
     isCreatingLesson,
@@ -75,10 +79,12 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
     handlePublishNow,
     handleUnpublish,
     handleRegrade,
+    handleDeleteQuiz,
     handleCopyLink,
   } = useQuizBuilder(quizId);
 
   const [showLivePreview, setShowLivePreview] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [showQuickUnit, setShowQuickUnit] = useState(false);
   const [newUnitName, setNewUnitName] = useState("");
   const [showQuickLesson, setShowQuickLesson] = useState(false);
@@ -224,6 +230,20 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
             icon: <BarChart3 className="w-4 h-4" />,
             href: `/admin/quizzes/${quizId}/analytics`,
           },
+          {
+            key: "export",
+            label: "استخراج البيانات (Excel)",
+            icon: <FileSpreadsheet className="w-4 h-4" />,
+            href: `/api/quizzes/${quizId}/export`,
+            download: true,
+          },
+          {
+            key: "delete",
+            label: "حذف الاختبار",
+            icon: <Trash2 className="w-4 h-4" />,
+            onClick: () => setShowDeleteConfirm(true),
+            tone: "danger" as const,
+          },
         ]
       : []),
   ];
@@ -298,7 +318,7 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
           <button
             type="button"
             onClick={() => setShowLivePreview(true)}
-            className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/30 flex items-center gap-2 transition-colors"
+            className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/35 flex items-center gap-2 transition-colors"
           >
             <Eye className="w-4 h-4" />
             <span>معاينة</span>
@@ -308,7 +328,11 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-[#1B9AAA] hover:text-[#1B9AAA] flex items-center gap-2"
+                className={`px-4 py-2.5 rounded-xl text-sm font-bold border flex items-center gap-2 transition-colors ${
+                  copiedLink
+                    ? "bg-[#06D6A0]/15 text-emerald-800 border-[#06D6A0]/40"
+                    : "bg-[#EF476F]/10 text-[#EF476F] border-[#EF476F]/30 hover:bg-[#EF476F]/20"
+                }`}
               >
                 {copiedLink ? (
                   <Check className="w-4 h-4 text-[#06D6A0]" />
@@ -319,17 +343,25 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
               </button>
               <Link
                 href={`/admin/quizzes/${quizId}/analytics`}
-                className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-[#1B9AAA] hover:text-[#1B9AAA] flex items-center gap-2"
+                className="px-4 py-2.5 bg-[#06D6A0]/15 text-emerald-800 border border-[#06D6A0]/40 rounded-xl text-sm font-bold hover:bg-[#06D6A0]/25 flex items-center gap-2 transition-colors"
               >
                 <BarChart3 className="w-4 h-4" />
                 <span>التحليلات والتصحيح</span>
               </Link>
+              <a
+                href={`/api/quizzes/${quizId}/export`}
+                className="px-4 py-2.5 bg-gray-100 text-gray-800 border border-gray-300 rounded-xl text-sm font-bold hover:bg-gray-200 flex items-center gap-2 transition-colors"
+                title="تصدير نتائج الطلاب إلى Excel"
+              >
+                <FileSpreadsheet className="w-4 h-4 text-gray-600" />
+                <span>تصدير Excel</span>
+              </a>
             </>
           )}
           <button
             type="button"
             onClick={() => setShowJsonModal(true)}
-            className="px-4 py-2.5 bg-[#1B9AAA]/10 text-[#1B9AAA] rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/20 flex items-center gap-2"
+            className="px-4 py-2.5 bg-[#1B9AAA]/12 text-[#1B9AAA] border border-[#1B9AAA]/30 rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/20 flex items-center gap-2 transition-colors"
           >
             <Sparkles className="w-4 h-4" />
             <span>استيراد JSON (Gemini)</span>
@@ -787,6 +819,25 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
               </span>
             </label>
           </div>
+
+          {quizId && (
+            <div className="pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-bold text-[#EF476F]">حذف الاختبار</p>
+                <p className="text-xs text-gray-500">
+                  يحذف الاختبار وأسئلته وجميع محاولات الطلاب المرتبطة به نهائياً
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white text-sm font-bold transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>حذف الاختبار</span>
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -837,6 +888,25 @@ export default function QuizBuilder({ quizId }: QuizBuilderProps) {
           quiz={livePreviewQuiz}
           hasUnsavedChanges={hasUnsavedChanges}
           onClose={() => setShowLivePreview(false)}
+        />
+      )}
+
+      {showDeleteConfirm && (
+        <ConfirmDeleteDialog
+          title="حذف الاختبار نهائياً؟"
+          description="سيتم حذف هذا الاختبار وجميع أسئلته ونتائج ومحاولات الطلاب المرتبطة به نهائياً، ولا يمكن التراجع عن هذا الإجراء."
+          details={[
+            {
+              label: "الاختبار",
+              value: settings.title.trim() || "اختبار بدون عنوان",
+            },
+            { label: "عدد الأسئلة", value: `${totalQuestions} سؤال` },
+            { label: "المحاولات المسجلة", value: `${attemptsCount} محاولة` },
+          ]}
+          confirmLabel="احذف الاختبار"
+          isDeleting={isDeleting}
+          onConfirm={handleDeleteQuiz}
+          onCancel={() => setShowDeleteConfirm(false)}
         />
       )}
     </div>

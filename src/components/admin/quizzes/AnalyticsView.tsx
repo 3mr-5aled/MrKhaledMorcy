@@ -245,7 +245,11 @@ export default function AnalyticsView({
           <button
             type="button"
             onClick={handleCopyLink}
-            className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-[#1B9AAA] hover:text-[#1B9AAA] flex items-center gap-1.5"
+            className={`px-4 py-2.5 rounded-xl text-sm font-bold border flex items-center gap-1.5 transition-colors ${
+              copiedLink
+                ? "bg-[#06D6A0]/15 text-emerald-800 border-[#06D6A0]/40"
+                : "bg-[#EF476F]/10 text-[#EF476F] border-[#EF476F]/30 hover:bg-[#EF476F]/20"
+            }`}
           >
             {copiedLink ? (
               <Check className="w-4 h-4 text-[#06D6A0]" />
@@ -256,14 +260,14 @@ export default function AnalyticsView({
           </button>
           <Link
             href={`/admin/quizzes/${quizId}/preview`}
-            className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/30 flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/35 flex items-center gap-1.5 transition-colors"
           >
             <Eye className="w-4 h-4" />
             <span>معاينة</span>
           </Link>
           <Link
             href={`/admin/quizzes/${quizId}/edit`}
-            className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-[#1B9AAA] flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-[#1B9AAA]/12 text-[#1B9AAA] border border-[#1B9AAA]/30 rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/20 flex items-center gap-1.5 transition-colors"
           >
             <Pencil className="w-4 h-4" />
             <span>تعديل الأسئلة</span>
@@ -272,7 +276,7 @@ export default function AnalyticsView({
             type="button"
             disabled={isRegrading}
             onClick={handleRegrade}
-            className="px-4 py-2.5 border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-amber-500 flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-amber-50 text-amber-800 border border-amber-200 rounded-xl text-sm font-bold hover:bg-amber-100 flex items-center gap-1.5 transition-colors"
           >
             <RefreshCw
               className={`w-4 h-4 ${isRegrading ? "animate-spin" : ""}`}
@@ -281,9 +285,9 @@ export default function AnalyticsView({
           </button>
           <a
             href={`/api/quizzes/${quizId}/export`}
-            className="px-4 py-2.5 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl text-sm font-bold hover:shadow-lg flex items-center gap-1.5"
+            className="px-4 py-2.5 bg-gray-100 text-gray-800 border border-gray-300 rounded-xl text-sm font-bold hover:bg-gray-200 flex items-center gap-1.5 transition-colors"
           >
-            <FileSpreadsheet className="w-4 h-4" />
+            <FileSpreadsheet className="w-4 h-4 text-gray-600" />
             <span>تصدير Excel</span>
           </a>
         </div>
