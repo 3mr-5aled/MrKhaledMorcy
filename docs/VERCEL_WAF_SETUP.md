@@ -14,6 +14,9 @@ This guide defines **3 Hobby-compatible rules** covering the platform's unauthen
 | 2 | `Rate limit public quiz APIs` | Path starts with `/api/quiz-public` | `120` requests / `60s` per IP | `rate_limit` (HTTP 429) |
 | 3 | `Rate limit session code redeem` | `POST` on `/api/sessions/redeem` | `20` requests / `60s` per IP | `rate_limit` (HTTP 429) |
 
+> **Admin Login Brute-Force Protection (Recommended — Pro Plan or Hobby Replacement):**  
+> On **Pro** plans (which allow more than 3 custom rules), also add a 4th rule targeting `POST` on `/api/auth/callback/credentials` at **`10` requests / `60s` per IP** (`rate_limit`, HTTP 429) to protect `/gatekeeper` against credential stuffing and brute-force attacks. On **Hobby** (capped at 3 custom rules), you can combine Rules #1 and #2 or swap in the login rule during non-exam periods if needed.
+
 > **Note for school/shared Wi-Fi**: If many students share a single school/center NAT IP during an exam, monitor traffic in `log` mode first and raise Rule #1 (e.g., to `60/60s`) and Rule #2 (e.g., to `300/60s`) before enforcing so legitimate classrooms are never throttled.
 
 ---

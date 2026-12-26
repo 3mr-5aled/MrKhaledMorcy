@@ -48,4 +48,5 @@ Check `package.json` for scripts. Note that `prisma:migrate`, `prisma:studio`, a
 - **Live Sessions check-in and QR behavior spec**: `docs/superpowers/specs/2026-06-18-live-sessions-design.md`
 - **Admin Files theme tokens and modal styling spec**: `docs/superpowers/specs/2026-07-04-admin-files-design-alignment.md`
 - **Vercel WAF Rate Limiting & CSP rollout guide**: `docs/VERCEL_WAF_SETUP.md`
+- **Pre-Production Manual Deployment & Security Checklist**: `docs/PRE_PRODUCTION_CHECKLIST.md`
 - **Gemini Quiz Extractor Gem prompt**: `docs/gemini-quiz-skill.md`
