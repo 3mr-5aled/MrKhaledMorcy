@@ -11,7 +11,10 @@ import { McpServer } from "@modelcontextprotocol/server";
 
 export const MCP_SERVER_INFO = {
   name: "mr-khaled-morcy-admin-mcp-server",
+  title: "منصة مستر خالد مرسي",
   version: "1.0.0",
+  description:
+    "لوحة تحكم منصة مستر خالد مرسي التعليمية — إدارة المنهج والاختبارات والإجابات والحصص المباشرة ولوحة الشرف.",
 } as const;
 
 export const MCP_SERVER_INSTRUCTIONS = [
@@ -27,9 +30,35 @@ export const MCP_SERVER_INSTRUCTIONS = [
  * Must be called per request / connection (never shared across concurrent HTTP requests).
  */
 export function createPlatformMcpServer(actor: McpActor): McpServer {
-  const server = new McpServer(MCP_SERVER_INFO, {
-    instructions: MCP_SERVER_INSTRUCTIONS,
-  });
+  const origin = actor.origin.replace(/\/+$/, "");
+  const server = new McpServer(
+    {
+      ...MCP_SERVER_INFO,
+      websiteUrl: origin,
+      icons: [
+        {
+          src: `${origin}/images/brand-logo-app.png`,
+          mimeType: "image/png",
+          sizes: ["512x512"],
+        },
+        {
+          src: `${origin}/images/logo.png`,
+          mimeType: "image/png",
+          sizes: ["512x512"],
+          theme: "light",
+        },
+        {
+          src: `${origin}/images/brand-logo-app.png`,
+          mimeType: "image/png",
+          sizes: ["512x512"],
+          theme: "dark",
+        },
+      ],
+    },
+    {
+      instructions: MCP_SERVER_INSTRUCTIONS,
+    },
+  );
 
   registerCurriculumTools(server, actor);
   registerQuizTools(server, actor);

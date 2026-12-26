@@ -145,7 +145,9 @@ export function buildProtectedResourceMetadata(origin: string) {
     authorization_servers: [cleanOrigin],
     scopes_supported: [MCP_SCOPE],
     bearer_methods_supported: ["header"],
-    resource_name: "Mr. Khaled Morcy Admin MCP Server",
+    resource_name: "منصة مستر خالد مرسي",
+    resource_documentation: `${cleanOrigin}/admin/mcp`,
+    logo_uri: `${cleanOrigin}/images/brand-logo-app.png`,
   };
 }
 

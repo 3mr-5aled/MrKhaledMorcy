@@ -123,9 +123,16 @@ describe("Platform Admin MCP Server", () => {
     );
   });
 
-  it("registers all 22 tools, 2 prompts, 2 resources, and exposes ZERO destructive delete tools", async () => {
+  it("registers all 22 tools, 2 prompts, 2 resources, server icons, and exposes ZERO destructive delete tools", async () => {
     const { client, close } = await createConnectedClient();
     try {
+      const serverInfo = client.getServerVersion();
+      expect(serverInfo?.title).toBe("منصة مستر خالد مرسي");
+      expect(serverInfo?.websiteUrl).toBe("https://mr-khaled-morcy.vercel.app");
+      expect(serverInfo?.icons?.[0]?.src).toBe(
+        "https://mr-khaled-morcy.vercel.app/images/brand-logo-app.png",
+      );
+
       const [{ tools }, { prompts }, { resources }] = await Promise.all([
         client.listTools(),
         client.listPrompts(),
