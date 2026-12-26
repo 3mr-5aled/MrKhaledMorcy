@@ -1,162 +1,27 @@
 "use client";
 
+import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
 import PageHeader from "@/components/admin/PageHeader";
+import { CurriculumGradeOverviewCard } from "@/components/admin/curriculum/CurriculumGradeOverviewCard";
+import { CurriculumStageOverview } from "@/components/admin/curriculum/CurriculumStageOverview";
+import { LessonFormModal } from "@/components/admin/lessons/LessonFormModal";
+import { LessonUnitGroupCard } from "@/components/admin/lessons/LessonUnitGroupCard";
 import {
   GradeNavigationRail,
   MasterDetailLayout,
 } from "@/components/admin/navigation";
-import { LessonFormModal } from "@/components/admin/lessons/LessonFormModal";
-import ConfirmDeleteDialog from "@/components/admin/ConfirmDeleteDialog";
-import { useCrudPage } from "@/hooks/useCrudPage";
-import { usePinnedGrades } from "@/hooks/usePinnedGrades";
-import { groupGradesByStage } from "@/lib/stageGrouping";
-import showToast from "@/lib/toast";
-import type { Grade, Lesson, Unit } from "@/types/entities";
+import { useLessons } from "@/hooks/useLessons";
 import {
-  closestCenter,
-  DndContext,
-  DragEndEvent,
   KeyboardSensor,
   PointerSensor,
   useSensor,
   useSensors,
 } from "@dnd-kit/core";
-import {
-  arrayMove,
-  SortableContext,
-  sortableKeyboardCoordinates,
-  useSortable,
-  verticalListSortingStrategy,
-} from "@dnd-kit/sortable";
-import { CSS } from "@dnd-kit/utilities";
-import {
-  ArrowRight,
-  BookOpen,
-  ChevronDown,
-  ClipboardList,
-  FileText,
-  GripVertical,
-  Layers,
-  Loader2,
-  Pencil,
-  Pin,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { sortableKeyboardCoordinates } from "@dnd-kit/sortable";
+import { ArrowRight, Loader2, Pin, Plus } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useMemo, useState } from "react";
-
-function SortableLessonRow({
-  lesson,
-  index,
-  onEdit,
-  onDelete,
-}: {
-  lesson: Lesson;
-  index: number;
-  onEdit: (lesson: Lesson) => void;
-  onDelete: (id: string) => void;
-}) {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: lesson.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.55 : 1,
-  };
-
-  const answersCount = lesson._count?.answers ?? 0;
-  const quizzesCount = lesson._count?.quizzes ?? 0;
-
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-gray-200/80 bg-white hover:border-[#1B9AAA]/40 px-4 py-3 shadow-2xs transition-all"
-    >
-      <div className="flex flex-1 items-center gap-3 min-w-0">
-        <button
-          type="button"
-          {...attributes}
-          {...listeners}
-          className="cursor-grab touch-none text-gray-400 hover:text-gray-600 active:cursor-grabbing p-1 flex-shrink-0"
-          title="اسحب لإعادة الترتيب"
-          aria-label="اسحب لإعادة الترتيب"
-        >
-          <GripVertical className="h-4 w-4" />
-        </button>
-
-        <span className="w-7 h-7 rounded-lg bg-gray-100 text-gray-700 text-xs font-extrabold flex items-center justify-center flex-shrink-0">
-          {index + 1}
-        </span>
-
-        <div className="flex-1 min-w-0">
-          <h4 className="font-extrabold text-[#1A1A1A] text-sm truncate">
-            {lesson.name}
-          </h4>
-          <div className="flex flex-wrap items-center gap-1.5 mt-1">
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
-                answersCount > 0
-                  ? "bg-[#06D6A0]/15 text-emerald-700"
-                  : "bg-gray-100 text-gray-500"
-              }`}
-            >
-              <FileText className="w-3 h-3" />
-              {answersCount} إجابة
-            </span>
-            <span
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-extrabold ${
-                quizzesCount > 0
-                  ? "bg-[#EF476F]/10 text-[#EF476F]"
-                  : "bg-gray-100 text-gray-500"
-              }`}
-            >
-              <ClipboardList className="w-3 h-3" />
-              {quizzesCount} اختبار
-            </span>
-          </div>
-        </div>
-      </div>
-
-      <div className="flex items-center gap-1.5 flex-shrink-0">
-        <Link
-          href="/admin/answers/new"
-          className="px-2.5 py-1.5 rounded-xl bg-[#06D6A0]/15 text-emerald-800 hover:bg-[#06D6A0] hover:text-white text-xs font-extrabold transition-colors"
-          title="إضافة إجابة لهذا الدرس"
-        >
-          + إجابة
-        </Link>
-        <button
-          type="button"
-          onClick={() => onEdit(lesson)}
-          className="p-2 rounded-xl bg-[#1B9AAA]/10 text-[#1B9AAA] hover:bg-[#1B9AAA] hover:text-white transition-colors"
-          title="تعديل الدرس"
-          aria-label={`تعديل ${lesson.name}`}
-        >
-          <Pencil className="h-4 w-4" />
-        </button>
-        <button
-          type="button"
-          onClick={() => onDelete(lesson.id)}
-          className="p-2 rounded-xl bg-[#EF476F]/10 text-[#EF476F] hover:bg-[#EF476F] hover:text-white transition-colors"
-          title="حذف الدرس"
-          aria-label={`حذف ${lesson.name}`}
-        >
-          <Trash2 className="h-4 w-4" />
-        </button>
-      </div>
-    </div>
-  );
-}
+import { Suspense } from "react";
 
 function AdminLessonsPageInner() {
   const searchParams = useSearchParams();
@@ -164,48 +29,54 @@ function AdminLessonsPageInner() {
   const initialUnitId = searchParams.get("unitId") || "";
 
   const {
-    items: lessons,
-    setItems: setLessons,
-    isLoading: loading,
-    showForm: showModal,
-    editingItem: editingLesson,
+    lessons,
+    units,
+    grades,
+    stageGroups,
+    pinnedIds,
+    pinnedGrades,
+    isPinned,
+    togglePin,
+    loading,
+    showModal,
+    editingLesson,
     deleteConfirm,
+    setDeleteConfirm,
     formData,
     setFormData,
-    setShowForm: setShowModal,
-    setEditingItem: setEditingLesson,
-    setDeleteConfirm,
-    fetchItems: fetchLessons,
-    handleDelete,
-    openCreateForm,
+    selectedGradeId,
+    selectedGrade,
+    gradeUnits,
+    effectiveTargetUnitId,
+    setTargetUnitId,
+    quickLessonName,
+    setQuickLessonName,
+    isQuickAdding,
+    isDeleting,
+    collapsedUnits,
+    allUnitsCollapsed,
+    collapsedOverviewStages,
+    inlineAddUnitId,
+    setInlineAddUnitId,
+    inlineLessonName,
+    setInlineLessonName,
+    getLessonCountForGrade,
+    handleSelectGrade,
+    toggleOverviewStage,
+    toggleUnitCollapsed,
+    toggleUnitAndSelect,
+    toggleInlineAddForUnit,
+    toggleAllUnits,
+    handleDragEnd,
+    handleTopQuickAdd,
+    handleInlineUnitQuickAdd,
+    handleSubmit,
+    handleEdit,
+    handleOpenCreateModal,
+    confirmDelete,
+    lessonToDelete,
     closeForm,
-  } = useCrudPage<Lesson, { name: string; gradeId: string; unitId: string }>({
-    apiPath: "/api/lessons",
-    defaultFormData: { name: "", gradeId: "", unitId: "" },
-    entityLabel: "الدرس",
-  });
-
-  const { pinnedIds, isPinned, togglePin } = usePinnedGrades();
-  const [units, setUnits] = useState<Unit[]>([]);
-  const [grades, setGrades] = useState<Grade[]>([]);
-  const [selectedGradeId, setSelectedGradeId] =
-    useState<string>(initialGradeId);
-  const [targetUnitId, setTargetUnitId] = useState<string>(initialUnitId);
-  const [quickLessonName, setQuickLessonName] = useState("");
-  const [isQuickAdding, setIsQuickAdding] = useState(false);
-  const [isDeleting, setIsDeleting] = useState(false);
-
-  // Per-unit collapse map (empty = all expanded by default)
-  const [collapsedUnits, setCollapsedUnits] = useState<Record<string, boolean>>(
-    {},
-  );
-  const [collapsedOverviewStages, setCollapsedOverviewStages] = useState<
-    Record<string, boolean>
-  >({});
-
-  // Optional inline add input inside a specific unit card
-  const [inlineAddUnitId, setInlineAddUnitId] = useState<string | null>(null);
-  const [inlineLessonName, setInlineLessonName] = useState("");
+  } = useLessons(initialGradeId, initialUnitId);
 
   const sensors = useSensors(
     useSensor(PointerSensor),
@@ -213,340 +84,6 @@ function AdminLessonsPageInner() {
       coordinateGetter: sortableKeyboardCoordinates,
     }),
   );
-
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([
-      fetch("/api/units", { signal: controller.signal }).then((r) =>
-        r.ok ? r.json() : [],
-      ),
-      fetch("/api/grades", { signal: controller.signal }).then((r) =>
-        r.ok ? r.json() : [],
-      ),
-    ])
-      .then(([unitsData, gradesData]) => {
-        if (controller.signal.aborted) return;
-        setUnits(Array.isArray(unitsData) ? unitsData : []);
-        setGrades(Array.isArray(gradesData) ? gradesData : []);
-      })
-      .catch((err) => {
-        if (err instanceof DOMException && err.name === "AbortError") return;
-        showToast.error("حدث خطأ أثناء جلب المراحل والوحدات");
-      });
-    return () => controller.abort();
-  }, []);
-
-  const stageGroups = useMemo(() => groupGradesByStage(grades), [grades]);
-  const selectedGrade = useMemo(
-    () => grades.find((g) => g.id === selectedGradeId) ?? null,
-    [grades, selectedGradeId],
-  );
-  const pinnedGrades = useMemo(() => {
-    const byId = new Map(grades.map((g) => [g.id, g]));
-    return pinnedIds
-      .map((id) => byId.get(id))
-      .filter((g): g is Grade => Boolean(g));
-  }, [grades, pinnedIds]);
-
-  const gradeUnits = useMemo(
-    () =>
-      selectedGradeId
-        ? units
-            .filter((u) => u.gradeId === selectedGradeId)
-            .sort((a, b) => a.order - b.order)
-        : [],
-    [units, selectedGradeId],
-  );
-
-  // Resolve effective selected unit for the top quick-add bar without needing effect setState
-  const effectiveTargetUnitId = gradeUnits.some((u) => u.id === targetUnitId)
-    ? targetUnitId
-    : (gradeUnits[0]?.id ?? "");
-
-  const getLessonCountForGrade = (gradeId: string) => {
-    const unitIds = new Set(
-      units.filter((u) => u.gradeId === gradeId).map((u) => u.id),
-    );
-    return lessons.filter((l) => unitIds.has(l.unitId)).length;
-  };
-
-  const handleSelectGrade = (gradeId: string) => {
-    setSelectedGradeId(gradeId);
-    setInlineAddUnitId(null);
-    setInlineLessonName("");
-    const firstUnit = units
-      .filter((u) => u.gradeId === gradeId)
-      .sort((a, b) => a.order - b.order)[0];
-    setTargetUnitId(firstUnit?.id || "");
-  };
-
-  const allUnitsCollapsed =
-    gradeUnits.length > 0 &&
-    gradeUnits.every((u) => Boolean(collapsedUnits[u.id]));
-
-  const toggleAllUnits = () => {
-    if (allUnitsCollapsed) {
-      setCollapsedUnits({});
-    } else {
-      const next: Record<string, boolean> = {};
-      for (const u of gradeUnits) next[u.id] = true;
-      setCollapsedUnits(next);
-    }
-  };
-
-  const handleDragEnd = async (event: DragEndEvent, unitId: string) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id || !unitId) return;
-
-    const unitLessons = lessons
-      .filter((l) => l.unitId === unitId)
-      .sort((a, b) => a.order - b.order);
-    const oldIndex = unitLessons.findIndex((l) => l.id === active.id);
-    const newIndex = unitLessons.findIndex((l) => l.id === over.id);
-    if (oldIndex === -1 || newIndex === -1) return;
-
-    const newOrder = arrayMove(unitLessons, oldIndex, newIndex).map(
-      (lesson, index) => ({ ...lesson, order: index }),
-    );
-
-    setLessons((prev) => {
-      const otherLessons = prev.filter((l) => l.unitId !== unitId);
-      return [...otherLessons, ...newOrder];
-    });
-
-    try {
-      const persistOrder = async () => {
-        const responses = await Promise.all(
-          newOrder.map((lesson, index) =>
-            fetch(`/api/lessons/${lesson.id}`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ order: index }),
-            }),
-          ),
-        );
-        if (responses.some((res) => !res.ok)) {
-          throw new Error("Failed to update lesson order");
-        }
-      };
-
-      await showToast.promise(persistOrder(), {
-        loading: "جاري تحديث الترتيب...",
-        success: "تم تحديث الترتيب بنجاح",
-        error: "فشل تحديث الترتيب",
-      });
-
-      fetchLessons();
-    } catch {
-      fetchLessons();
-    }
-  };
-
-  const createLessonInUnit = async (name: string, unitId: string) => {
-    const unitLessons = lessons.filter((l) => l.unitId === unitId);
-    const maxOrder =
-      unitLessons.length > 0
-        ? Math.max(...unitLessons.map((l) => l.order))
-        : -1;
-
-    const response = await fetch("/api/lessons", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        name: name.trim(),
-        unitId,
-        order: maxOrder + 1,
-      }),
-    });
-
-    const payload = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw new Error(payload.error || "حدث خطأ أثناء إضافة الدرس");
-    }
-    return payload;
-  };
-
-  const handleTopQuickAdd = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!effectiveTargetUnitId || !quickLessonName.trim() || isQuickAdding) {
-      return;
-    }
-
-    setIsQuickAdding(true);
-    try {
-      await createLessonInUnit(quickLessonName, effectiveTargetUnitId);
-      setQuickLessonName("");
-      // Auto-expand the unit where the new lesson was added
-      setCollapsedUnits((prev) => ({
-        ...prev,
-        [effectiveTargetUnitId]: false,
-      }));
-      showToast.success("تم إضافة الدرس بنجاح");
-      fetchLessons();
-    } catch (err) {
-      showToast.error(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setIsQuickAdding(false);
-    }
-  };
-
-  const handleInlineUnitQuickAdd = async (
-    e: React.FormEvent,
-    unitId: string,
-  ) => {
-    e.preventDefault();
-    if (!inlineLessonName.trim() || isQuickAdding) return;
-
-    setIsQuickAdding(true);
-    try {
-      await createLessonInUnit(inlineLessonName, unitId);
-      setInlineLessonName("");
-      setCollapsedUnits((prev) => ({ ...prev, [unitId]: false }));
-      showToast.success("تم إضافة الدرس بنجاح");
-      fetchLessons();
-    } catch (err) {
-      showToast.error(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setIsQuickAdding(false);
-    }
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (!formData.name.trim() || !formData.unitId) {
-      showToast.error("يرجى ملء جميع الحقول");
-      return;
-    }
-
-    try {
-      if (editingLesson) {
-        const response = await fetch(`/api/lessons/${editingLesson.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: formData.name.trim(),
-            unitId: formData.unitId,
-            order: editingLesson.order,
-          }),
-        });
-        const payload = await response.json().catch(() => ({}));
-        if (!response.ok) {
-          throw new Error(payload.error || "حدث خطأ أثناء تحديث الدرس");
-        }
-        showToast.success("تم تحديث الدرس");
-      } else {
-        await createLessonInUnit(formData.name, formData.unitId);
-        showToast.success("تم إضافة الدرس");
-      }
-
-      closeForm();
-      fetchLessons();
-    } catch (err) {
-      showToast.error(err instanceof Error ? err.message : "حدث خطأ");
-    }
-  };
-
-  const handleEdit = (lesson: Lesson) => {
-    setEditingLesson(lesson);
-    const gradeId =
-      lesson.unit?.gradeId ||
-      units.find((u) => u.id === lesson.unitId)?.gradeId ||
-      "";
-    setFormData({
-      name: lesson.name,
-      gradeId,
-      unitId: lesson.unitId,
-    });
-    setShowModal(true);
-  };
-
-  const handleOpenCreateModal = () => {
-    openCreateForm();
-    if (selectedGradeId) {
-      setFormData({
-        name: "",
-        gradeId: selectedGradeId,
-        unitId: effectiveTargetUnitId,
-      });
-    }
-  };
-
-  const confirmDelete = async () => {
-    if (!deleteConfirm.id || isDeleting) return;
-    setIsDeleting(true);
-    try {
-      await handleDelete(deleteConfirm.id);
-    } finally {
-      setIsDeleting(false);
-    }
-  };
-
-  const lessonToDelete = deleteConfirm.id
-    ? lessons.find((l) => l.id === deleteConfirm.id)
-    : null;
-
-  const renderGradeOverviewCard = (grade: Grade) => {
-    const gUnits = units
-      .filter((u) => u.gradeId === grade.id)
-      .sort((a, b) => a.order - b.order);
-    const gUnitIds = new Set(gUnits.map((u) => u.id));
-    const gLessons = lessons.filter((l) => gUnitIds.has(l.unitId));
-    const pinned = isPinned(grade.id);
-
-    return (
-      <div
-        key={grade.id}
-        onClick={() => handleSelectGrade(grade.id)}
-        className="group p-4 rounded-2xl bg-gray-50/70 hover:bg-white border border-gray-200/80 hover:border-[#1B9AAA]/45 hover:shadow-md text-right transition-all cursor-pointer space-y-3"
-      >
-        <div className="flex items-start justify-between gap-2">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <span
-              className="w-8 h-8 rounded-full text-white text-xs font-extrabold flex items-center justify-center flex-shrink-0 shadow-xs"
-              style={{ backgroundColor: grade.color || "#1B9AAA" }}
-              title={`${gLessons.length} درس`}
-            >
-              {gLessons.length}
-            </span>
-            <div className="min-w-0">
-              <h3 className="font-extrabold text-sm text-[#1A1A1A] group-hover:text-[#1B9AAA] transition-colors truncate">
-                {grade.name}
-              </h3>
-              <p className="text-[11px] text-gray-500">
-                {gUnits.length} وحدة • {gLessons.length} درس
-              </p>
-            </div>
-          </div>
-
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              togglePin(grade.id);
-            }}
-            className={`p-1.5 rounded-lg transition-colors flex-shrink-0 ${
-              pinned
-                ? "text-amber-600 bg-[#FFC43D]/25 hover:bg-[#FFC43D]/40"
-                : "text-gray-300 hover:text-amber-600 hover:bg-[#FFC43D]/20"
-            }`}
-            title={pinned ? "إلغاء تثبيت المرحلة" : "تثبيت للوصول السريع"}
-            aria-label={
-              pinned ? `إلغاء تثبيت ${grade.name}` : `تثبيت ${grade.name}`
-            }
-          >
-            <Pin className={`w-4 h-4 ${pinned ? "fill-current" : ""}`} />
-          </button>
-        </div>
-
-        <p className="text-xs text-gray-500 truncate pt-2 border-t border-gray-200/70">
-          {gUnits.length > 0
-            ? gUnits.map((u) => u.name).join(" • ")
-            : "لا توجد وحدات بعد — أضف وحدة أولاً"}
-        </p>
-      </div>
-    );
-  };
 
   if (loading) {
     return (
@@ -597,11 +134,9 @@ function AdminLessonsPageInner() {
           />
         }
       >
-        {/* Main Workspace */}
         <div className="space-y-5">
           {selectedGrade ? (
             <div className="space-y-4">
-              {/* Selected Grade Header + Quick-Add Lesson targeting any Unit */}
               <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-100">
                   <div className="flex items-center gap-3 min-w-0">
@@ -668,7 +203,6 @@ function AdminLessonsPageInner() {
                   </div>
                 </div>
 
-                {/* Quick-Add Lesson Bar with Unit Target Selector */}
                 {gradeUnits.length > 0 ? (
                   <form
                     onSubmit={handleTopQuickAdd}
@@ -727,270 +261,75 @@ function AdminLessonsPageInner() {
                 )}
               </section>
 
-              {/* Collapsible Unit Groups with Lessons & Direct Per-Unit Add */}
               {gradeUnits.map((unit) => {
                 const unitLessons = lessons
                   .filter((l) => l.unitId === unit.id)
                   .sort((a, b) => a.order - b.order);
-                const collapsed = Boolean(collapsedUnits[unit.id]);
-                const isSelectedTarget = effectiveTargetUnitId === unit.id;
-                const showInlineAdd = inlineAddUnitId === unit.id;
 
                 return (
-                  <section
+                  <LessonUnitGroupCard
                     key={unit.id}
-                    className={`bg-white rounded-3xl border shadow-sm overflow-hidden transition-all ${
-                      isSelectedTarget
-                        ? "border-[#1B9AAA]/45 ring-1 ring-[#1B9AAA]/15"
-                        : "border-gray-100"
-                    }`}
-                  >
-                    {/* Collapsible Unit Header */}
-                    <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 bg-white hover:bg-gray-50/70 transition-colors">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setTargetUnitId(unit.id);
-                          setCollapsedUnits((prev) => ({
-                            ...prev,
-                            [unit.id]: !prev[unit.id],
-                          }));
-                        }}
-                        aria-expanded={!collapsed}
-                        className="flex-1 min-w-0 flex items-center gap-3 text-right"
-                      >
-                        <span className="w-9 h-9 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] flex items-center justify-center flex-shrink-0">
-                          <Layers className="w-4 h-4" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-extrabold text-[#1A1A1A] text-sm sm:text-base truncate">
-                              {unit.name}
-                            </h3>
-                            <span className="px-2.5 py-0.5 rounded-full bg-[#1B9AAA]/10 text-[#1B9AAA] text-xs font-extrabold">
-                              {unitLessons.length} درس
-                            </span>
-                          </div>
-                          <p className="text-[11px] text-gray-500 mt-0.5">
-                            {collapsed
-                              ? "اضغط لفتح وعرض الدروس"
-                              : "اسحب الدروس لإعادة ترتيبها داخل الوحدة"}
-                          </p>
-                        </div>
-                      </button>
-
-                      <div className="flex items-center gap-2 flex-shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setTargetUnitId(unit.id);
-                            setCollapsedUnits((prev) => ({
-                              ...prev,
-                              [unit.id]: false,
-                            }));
-                            setInlineAddUnitId(
-                              showInlineAdd ? null : unit.id,
-                            );
-                            setInlineLessonName("");
-                          }}
-                          className={`px-3 py-1.5 rounded-xl text-xs font-extrabold inline-flex items-center gap-1 transition-colors ${
-                            showInlineAdd
-                              ? "bg-[#1B9AAA] text-white"
-                              : "bg-[#1B9AAA]/10 text-[#1B9AAA] hover:bg-[#1B9AAA] hover:text-white"
-                          }`}
-                        >
-                          <Plus className="w-3.5 h-3.5" />
-                          <span>إضافة درس هنا</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCollapsedUnits((prev) => ({
-                              ...prev,
-                              [unit.id]: !prev[unit.id],
-                            }))
-                          }
-                          className="w-8 h-8 rounded-xl bg-gray-100 text-gray-600 hover:bg-gray-200 flex items-center justify-center transition-colors"
-                          aria-label={collapsed ? "فتح الوحدة" : "طي الوحدة"}
-                        >
-                          <ChevronDown
-                            className={`w-4 h-4 transition-transform ${
-                              collapsed ? "" : "rotate-180"
-                            }`}
-                          />
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Expanded Unit Body */}
-                    {!collapsed && (
-                      <div className="px-5 pb-5 pt-3 border-t border-gray-100 bg-gray-50/40 space-y-3">
-                        {/* Per-unit Inline Quick Add */}
-                        {showInlineAdd && (
-                          <form
-                            onSubmit={(e) =>
-                              handleInlineUnitQuickAdd(e, unit.id)
-                            }
-                            className="flex flex-col sm:flex-row gap-2 p-2 rounded-2xl bg-white border-2 border-[#1B9AAA]/30 shadow-2xs"
-                          >
-                            <input
-                              type="text"
-                              autoFocus
-                              value={inlineLessonName}
-                              onChange={(e) =>
-                                setInlineLessonName(e.target.value)
-                              }
-                              placeholder={`اسم الدرس الجديد تحت «${unit.name}»...`}
-                              className="flex-1 px-3.5 py-2 bg-gray-50 focus:bg-white rounded-xl text-sm font-semibold border border-gray-200 outline-none focus:ring-2 focus:ring-[#1B9AAA]"
-                              disabled={isQuickAdding}
-                            />
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="submit"
-                                disabled={
-                                  !inlineLessonName.trim() || isQuickAdding
-                                }
-                                className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white text-xs font-extrabold inline-flex items-center gap-1 disabled:opacity-50"
-                              >
-                                <Plus className="w-3.5 h-3.5" />
-                                <span>حفظ</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setInlineAddUnitId(null)}
-                                className="px-3 py-2 rounded-xl bg-gray-100 text-gray-600 text-xs font-bold hover:bg-gray-200"
-                              >
-                                إلغاء
-                              </button>
-                            </div>
-                          </form>
-                        )}
-
-                        {unitLessons.length > 0 ? (
-                          <DndContext
-                            sensors={sensors}
-                            collisionDetection={closestCenter}
-                            onDragEnd={(event) =>
-                              handleDragEnd(event, unit.id)
-                            }
-                          >
-                            <SortableContext
-                              items={unitLessons.map((l) => l.id)}
-                              strategy={verticalListSortingStrategy}
-                            >
-                              <div className="space-y-2">
-                                {unitLessons.map((lesson, idx) => (
-                                  <SortableLessonRow
-                                    key={lesson.id}
-                                    lesson={lesson}
-                                    index={idx}
-                                    onEdit={handleEdit}
-                                    onDelete={(id) =>
-                                      setDeleteConfirm({ show: true, id })
-                                    }
-                                  />
-                                ))}
-                              </div>
-                            </SortableContext>
-                          </DndContext>
-                        ) : (
-                          <div className="py-6 text-center rounded-2xl bg-white border border-dashed border-gray-200">
-                            <BookOpen className="w-6 h-6 text-gray-300 mx-auto mb-1" />
-                            <p className="text-xs font-bold text-gray-400">
-                              لا توجد دروس في هذه الوحدة بعد — اضغط «إضافة درس
-                              هنا» لإضافة أول درس
-                            </p>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </section>
+                    unit={unit}
+                    unitLessons={unitLessons}
+                    collapsed={Boolean(collapsedUnits[unit.id])}
+                    isSelectedTarget={effectiveTargetUnitId === unit.id}
+                    showInlineAdd={inlineAddUnitId === unit.id}
+                    inlineLessonName={inlineLessonName}
+                    isQuickAdding={isQuickAdding}
+                    sensors={sensors}
+                    onToggleHeader={() => toggleUnitAndSelect(unit.id)}
+                    onToggleCollapse={() => toggleUnitCollapsed(unit.id)}
+                    onToggleInlineAdd={() => toggleInlineAddForUnit(unit.id)}
+                    onInlineNameChange={setInlineLessonName}
+                    onInlineSubmit={(e) => handleInlineUnitQuickAdd(e, unit.id)}
+                    onCancelInlineAdd={() => setInlineAddUnitId(null)}
+                    onDragEnd={(event) => handleDragEnd(event, unit.id)}
+                    onEditLesson={handleEdit}
+                    onDeleteLesson={(id) =>
+                      setDeleteConfirm({ show: true, id })
+                    }
+                  />
                 );
               })}
             </div>
           ) : (
-            <div className="space-y-5">
-              {/* Pinned Grades Overview Section */}
-              {pinnedGrades.length > 0 && (
-                <section className="bg-white rounded-3xl border border-[#FFC43D]/45 shadow-sm p-5 space-y-4">
-                  <div className="flex items-center justify-between gap-2 pb-2.5 border-b border-gray-100">
-                    <div className="flex items-center gap-2">
-                      <span className="w-8 h-8 rounded-xl bg-[#FFC43D]/25 text-amber-800 flex items-center justify-center">
-                        <Pin className="w-4 h-4 fill-current" />
-                      </span>
-                      <h2 className="font-extrabold text-[#1A1A1A] text-base">
-                        المراحل المثبتة (وصول سريع)
-                      </h2>
-                    </div>
-                    <span className="px-2.5 py-0.5 rounded-full bg-[#FFC43D]/20 text-amber-900 text-xs font-extrabold">
-                      {pinnedGrades.length}
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {pinnedGrades.map((grade) =>
-                      renderGradeOverviewCard(grade),
-                    )}
-                  </div>
-                </section>
-              )}
-
-              {/* Stage-Grouped Collapsible Overview */}
-              {stageGroups.map(({ stage, meta, items: stageGrades }) => {
-                const collapsed = Boolean(collapsedOverviewStages[stage]);
-                const stageLessonCount = stageGrades.reduce(
+            <CurriculumStageOverview
+              pinnedGrades={pinnedGrades}
+              stageGroups={stageGroups}
+              collapsedStages={collapsedOverviewStages}
+              onToggleStage={toggleOverviewStage}
+              getStageBadgeLabel={(stageGrades) => {
+                const count = stageGrades.reduce(
                   (sum, g) => sum + getLessonCountForGrade(g.id),
                   0,
                 );
-
+                return `${count} درس`;
+              }}
+              renderGradeCard={(grade) => {
+                const gUnits = units
+                  .filter((u) => u.gradeId === grade.id)
+                  .sort((a, b) => a.order - b.order);
+                const gUnitIds = new Set(gUnits.map((u) => u.id));
+                const gLessons = lessons.filter((l) => gUnitIds.has(l.unitId));
                 return (
-                  <section
-                    key={stage}
-                    className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden"
-                  >
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setCollapsedOverviewStages((prev) => ({
-                          ...prev,
-                          [stage]: !prev[stage],
-                        }))
-                      }
-                      aria-expanded={!collapsed}
-                      className="w-full px-5 py-4 flex items-center justify-between gap-3 hover:bg-gray-50/70 transition-colors text-right"
-                    >
-                      <div className="flex items-center gap-2.5">
-                        <span
-                          className="w-3 h-3 rounded-full flex-shrink-0"
-                          style={{ backgroundColor: meta.dotColor }}
-                        />
-                        <h2 className="font-extrabold text-[#1A1A1A] text-base">
-                          {stage}
-                        </h2>
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${meta.badgeClass}`}
-                        >
-                          {stageLessonCount} درس
-                        </span>
-                      </div>
-                      <ChevronDown
-                        className={`w-5 h-5 text-gray-400 transition-transform ${
-                          collapsed ? "" : "rotate-180"
-                        }`}
-                      />
-                    </button>
-
-                    {!collapsed && (
-                      <div className="px-5 pb-5 pt-2 border-t border-gray-100 grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {stageGrades.map((grade) =>
-                          renderGradeOverviewCard(grade),
-                        )}
-                      </div>
-                    )}
-                  </section>
+                  <CurriculumGradeOverviewCard
+                    key={grade.id}
+                    grade={grade}
+                    count={gLessons.length}
+                    countTitle={`${gLessons.length} درس`}
+                    subtitle={`${gUnits.length} وحدة • ${gLessons.length} درس`}
+                    footerText={
+                      gUnits.length > 0
+                        ? gUnits.map((u) => u.name).join(" • ")
+                        : "لا توجد وحدات بعد — أضف وحدة أولاً"
+                    }
+                    pinned={isPinned(grade.id)}
+                    onSelect={() => handleSelectGrade(grade.id)}
+                    onTogglePin={() => togglePin(grade.id)}
+                  />
                 );
-              })}
-            </div>
+              }}
+            />
           )}
         </div>
       </MasterDetailLayout>
