@@ -10,6 +10,7 @@ export type StageMeta = {
   stage: string;
   shortLabel: string;
   badgeClass: string;
+  headerClass: string;
   dotColor: string;
 };
 
@@ -20,6 +21,8 @@ export function getStageMeta(stage: string): StageMeta {
         stage,
         shortLabel: "الإعدادي",
         badgeClass: "bg-[#1B9AAA]/12 text-[#1B9AAA] border-[#1B9AAA]/25",
+        headerClass:
+          "bg-[#1B9AAA]/12 hover:bg-[#1B9AAA]/18 text-[#0f6b78] border-[#1B9AAA]/20",
         dotColor: "#1B9AAA",
       };
     case "المرحلة الثانوية":
@@ -27,6 +30,8 @@ export function getStageMeta(stage: string): StageMeta {
         stage,
         shortLabel: "الثانوي",
         badgeClass: "bg-[#06D6A0]/15 text-emerald-700 border-[#06D6A0]/30",
+        headerClass:
+          "bg-[#06D6A0]/15 hover:bg-[#06D6A0]/22 text-emerald-900 border-[#06D6A0]/25",
         dotColor: "#06D6A0",
       };
     case "المرحلة الجامعية":
@@ -34,6 +39,8 @@ export function getStageMeta(stage: string): StageMeta {
         stage,
         shortLabel: "الجامعي",
         badgeClass: "bg-[#FFC43D]/25 text-amber-900 border-[#FFC43D]/45",
+        headerClass:
+          "bg-[#FFC43D]/22 hover:bg-[#FFC43D]/30 text-amber-950 border-[#FFC43D]/35",
         dotColor: "#FFC43D",
       };
     default:
@@ -41,6 +48,8 @@ export function getStageMeta(stage: string): StageMeta {
         stage: stage || "مراحل أخرى",
         shortLabel: stage || "أخرى",
         badgeClass: "bg-gray-100 text-gray-700 border-gray-200",
+        headerClass:
+          "bg-gray-200/70 hover:bg-gray-200 text-gray-900 border-gray-200",
         dotColor: "#6B7280",
       };
   }

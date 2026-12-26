@@ -2,7 +2,7 @@
 
 import { groupGradesByStage } from "@/lib/stageGrouping";
 import type { Grade } from "@/types/entities";
-import { ChevronDown, Layers, Pin } from "lucide-react";
+import { ChevronDown, GraduationCap, Layers, Pin } from "lucide-react";
 import { useMemo, useState } from "react";
 
 interface GradeNavigationRailProps {
@@ -48,10 +48,10 @@ export function GradeNavigationRail({
         key={`${inPinnedSection ? "pinned" : "stage"}-${grade.id}`}
         className={`group flex items-center gap-1 rounded-xl p-1 transition-all ${
           active
-            ? "bg-[#1B9AAA]/15 ring-1 ring-[#1B9AAA]/35"
+            ? "bg-[#1B9AAA]/12 border border-[#1B9AAA]/50 shadow-2xs"
             : inPinnedSection
-              ? "bg-white hover:bg-[#FFC43D]/10 border border-[#FFC43D]/25"
-              : "bg-white hover:bg-gray-100/80"
+              ? "bg-white hover:bg-[#FFC43D]/10 border border-[#FFC43D]/35 shadow-2xs"
+              : "bg-white hover:bg-white border border-gray-200/80 hover:border-[#1B9AAA]/40 shadow-2xs"
         }`}
       >
         <button
@@ -131,35 +131,37 @@ export function GradeNavigationRail({
 
       {/* Pinned Grades Section */}
       {pinnedGrades.length > 0 ? (
-        <div className="rounded-2xl border border-[#FFC43D]/45 bg-[#FFC43D]/[0.08] p-2.5 space-y-2">
-          <div className="px-1.5 flex items-center justify-between">
-            <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-900">
-              <Pin className="w-3.5 h-3.5 fill-current text-amber-600" />
+        <div className="rounded-2xl border border-[#FFC43D]/55 bg-[#FFC43D]/[0.06] overflow-hidden shadow-2xs">
+          <div className="px-3.5 py-2.5 bg-[#FFC43D]/25 border-b border-[#FFC43D]/40 flex items-center justify-between">
+            <span className="inline-flex items-center gap-2 text-xs font-extrabold text-amber-950">
+              <span className="w-6 h-6 rounded-lg bg-amber-500 text-white flex items-center justify-center shadow-2xs">
+                <Pin className="w-3.5 h-3.5 fill-current" />
+              </span>
               <span>المراحل المثبتة</span>
             </span>
-            <span className="text-[11px] font-extrabold text-amber-800/80">
+            <span className="px-2 py-0.5 rounded-full bg-white/80 text-amber-900 text-[11px] font-extrabold">
               {pinnedGrades.length}
             </span>
           </div>
-          <div className="space-y-1.5">
+          <div className="p-2.5 space-y-1.5">
             {pinnedGrades.map((grade) => renderGradeRow(grade, true))}
           </div>
         </div>
       ) : (
-        <div className="px-3 py-2 rounded-2xl bg-gray-50 border border-dashed border-gray-200 flex items-center gap-2 text-[11px] font-semibold text-gray-500">
+        <div className="px-3 py-2.5 rounded-2xl bg-gray-50 border border-dashed border-gray-200 flex items-center gap-2 text-[11px] font-semibold text-gray-500">
           <Pin className="w-3.5 h-3.5 text-amber-500 flex-shrink-0" />
           <span>اضغط على أيقونة الدبوس بجانب أي صف لتثبيته بالأعلى</span>
         </div>
       )}
 
       {/* Collapsible Stage Groups (Expanded by default) */}
-      <div className="space-y-2.5">
+      <div className="space-y-3">
         {stageGroups.map(({ stage, meta, items }) => {
           const collapsed = Boolean(collapsedStages[stage]);
           return (
             <div
               key={stage}
-              className="rounded-2xl border border-gray-100 bg-gray-50/70 overflow-hidden"
+              className="rounded-2xl border border-gray-200/90 bg-gray-50/90 overflow-hidden shadow-2xs"
             >
               <button
                 type="button"
@@ -170,24 +172,33 @@ export function GradeNavigationRail({
                   }))
                 }
                 aria-expanded={!collapsed}
-                className="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold text-gray-800 hover:bg-gray-100/80 transition-colors"
+                className={`w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-extrabold transition-colors ${meta.headerClass} ${
+                  collapsed ? "" : "border-b"
+                }`}
               >
-                <span className="flex items-center gap-2">
+                <span className="flex items-center gap-2 min-w-0">
                   <span
-                    className="w-2.5 h-2.5 rounded-full flex-shrink-0"
+                    className="w-6 h-6 rounded-lg text-white flex items-center justify-center flex-shrink-0 shadow-2xs"
                     style={{ backgroundColor: meta.dotColor }}
-                  />
-                  <span>{stage}</span>
+                  >
+                    <GraduationCap className="w-3.5 h-3.5" />
+                  </span>
+                  <span className="truncate">{stage}</span>
                 </span>
-                <ChevronDown
-                  className={`w-4 h-4 text-gray-400 transition-transform ${
-                    collapsed ? "" : "rotate-180"
-                  }`}
-                />
+                <span className="flex items-center gap-1.5 flex-shrink-0">
+                  <span className="px-2 py-0.5 rounded-full bg-white/80 text-[11px] font-extrabold">
+                    {items.length}
+                  </span>
+                  <ChevronDown
+                    className={`w-4 h-4 transition-transform ${
+                      collapsed ? "" : "rotate-180"
+                    }`}
+                  />
+                </span>
               </button>
 
               {!collapsed && (
-                <div className="p-2 pt-0 space-y-1.5">
+                <div className="p-2.5 space-y-1.5">
                   {items.map((grade) => renderGradeRow(grade, false))}
                 </div>
               )}
