@@ -18,6 +18,18 @@ export const ALLOWED_FILE_TYPES = {
   IMAGE: ["jpg", "jpeg", "png", "gif", "webp"],
 };
 
+const SAFE_FOLDER_SEGMENT_RE = /^[a-zA-Z0-9_-]{1,64}$/;
+
+/** Validates a single storage folder segment (e.g. gradeId, unitId, studentId, quizId). */
+export function isSafeFolderSegment(value: string | null | undefined): boolean {
+  return typeof value === "string" && SAFE_FOLDER_SEGMENT_RE.test(value);
+}
+
+/** Verifies the `%PDF-` file header magic bytes to reject spoofed `.pdf` uploads. */
+export function hasPdfMagicBytes(buffer: Buffer): boolean {
+  return buffer.length >= 5 && buffer.subarray(0, 5).toString("ascii") === "%PDF-";
+}
+
 export interface MediaPreset {
   maxWidth: number;
   maxHeight: number;
@@ -564,8 +576,27 @@ export async function uploadMediaAsset(
   const sanitizedName = sanitizeFilename(baseRaw);
   const baseName = `${timestamp}-${sanitizedName}`;
   const cleanFolder = input.folder.replace(/^\/+|\/+$/g, "");
+  const folderSegments = cleanFolder.split("/");
+  if (
+    !cleanFolder ||
+    folderSegments.some((seg) => !seg || seg === "." || seg === ".." || seg === ".versions")
+  ) {
+    return {
+      ok: false,
+      status: 400,
+      error: "مسار مجلد الرفع غير صالح",
+    };
+  }
 
   if (input.kind === "pdf") {
+    if (!hasPdfMagicBytes(input.buffer)) {
+      return {
+        ok: false,
+        status: 400,
+        error: "محتوى ملف PDF غير صالح",
+      };
+    }
+
     const key = `${cleanFolder}/${baseName}.pdf`;
     const publicPath = await adapter.put(
       key,
@@ -803,7 +834,10 @@ export async function deleteMediaAsset(
 
   if (options?.allowedPrefixes && options.allowedPrefixes.length > 0) {
     const cleanAllowed = options.allowedPrefixes.map((p) => p.replace(/^\/+/, ""));
-    if (!cleanAllowed.some((prefix) => key.startsWith(prefix))) {
+    if (
+      !cleanAllowed.some((prefix) => key.startsWith(prefix)) ||
+      key.split("/").includes(".versions")
+    ) {
       return { ok: false, status: 400, error: "مسار الملف غير صالح" };
     }
   }

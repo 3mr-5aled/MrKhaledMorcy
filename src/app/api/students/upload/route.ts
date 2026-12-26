@@ -1,6 +1,8 @@
 import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import {
   deleteMediaAsset,
+  FILE_SIZE_LIMITS,
+  isSafeFolderSegment,
   resolveMediaFolder,
   uploadMediaAsset,
 } from "@/lib/mediaLifecycle";
@@ -8,23 +10,34 @@ import {
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
     const formData = await request.formData();
-    const file = formData.get("file") as File | null;
-    const studentId = formData.get("studentId") as string | null;
+    const rawFile = formData.get("file");
+    const rawStudentId = formData.get("studentId");
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return apiError("الملف مطلوب", 400);
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
-    const folder = resolveMediaFolder("STUDENT", [studentId || "temp"]);
+    const trimmedStudentId =
+      typeof rawStudentId === "string" ? rawStudentId.trim() : "";
+    if (trimmedStudentId && !isSafeFolderSegment(trimmedStudentId)) {
+      return apiError("معرف الطالب غير صالح", 400);
+    }
+
+    if (rawFile.size > FILE_SIZE_LIMITS.IMAGE) {
+      const maxSizeMB = FILE_SIZE_LIMITS.IMAGE / (1024 * 1024);
+      return apiError(`حجم الملف كبير جداً. الحد الأقصى: ${maxSizeMB}MB`, 413);
+    }
+
+    const buffer = Buffer.from(await rawFile.arrayBuffer());
+    const folder = resolveMediaFolder("STUDENT", [trimmedStudentId || "temp"]);
 
     const result = await uploadMediaAsset({
       buffer,
-      originalName: file.name,
+      originalName: rawFile.name,
       usage: "STUDENT",
       kind: "image",
       folder,
-      linkedRecordId: studentId || null,
+      linkedRecordId: trimmedStudentId || null,
       uploadedBy: session.user.id,
     });
 

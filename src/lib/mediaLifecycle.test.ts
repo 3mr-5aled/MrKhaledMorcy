@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   createMemoryStorageAdapter,
   deleteMediaAsset,
+  hasPdfMagicBytes,
+  isSafeFolderSegment,
   restoreMediaVersion,
   uploadMediaAsset,
   type MediaFileRecord,
@@ -330,5 +332,58 @@ describe("Media Lifecycle Module", () => {
     );
     expect(res).toEqual({ ok: true });
     expect((await store.findFileById(fileId))?.isActive).toBe(false);
+  });
+
+  it("rejects spoofed PDFs without %PDF- magic bytes and protects .versions/ backups from upload delete", async () => {
+    const adapter = createMemoryStorageAdapter();
+    const store = createFakeMetadataStore();
+
+    expect(isSafeFolderSegment("prep-1")).toBe(true);
+    expect(isSafeFolderSegment("../evil")).toBe(false);
+    expect(isSafeFolderSegment(".versions")).toBe(false);
+    expect(hasPdfMagicBytes(Buffer.from("%PDF-1.7\n"))).toBe(true);
+    expect(hasPdfMagicBytes(Buffer.from("<script>alert(1)</script>"))).toBe(
+      false,
+    );
+
+    const fakePdf = await uploadMediaAsset(
+      {
+        buffer: Buffer.from("<html>not a pdf</html>"),
+        originalName: "fake.pdf",
+        usage: "ANSWER",
+        kind: "pdf",
+        folder: "answers/g1/u1",
+      },
+      { adapter, store },
+    );
+    expect(fakePdf).toEqual({
+      ok: false,
+      status: 400,
+      error: "محتوى ملف PDF غير صالح",
+    });
+
+    const validPdf = await uploadMediaAsset(
+      {
+        buffer: Buffer.from("%PDF-1.7\n1 0 obj\n<<>>\nendobj\n"),
+        originalName: "real.pdf",
+        usage: "ANSWER",
+        kind: "pdf",
+        folder: "answers/g1/u1",
+        timestamp: 7000,
+      },
+      { adapter, store },
+    );
+    expect(validPdf.ok).toBe(true);
+
+    const blockedVersionDelete = await deleteMediaAsset(
+      "/answers/g1/u1/.versions/7000-real.pdf",
+      { allowedPrefixes: ["answers/"] },
+      { adapter, store },
+    );
+    expect(blockedVersionDelete).toEqual({
+      ok: false,
+      status: 400,
+      error: "مسار الملف غير صالح",
+    });
   });
 });

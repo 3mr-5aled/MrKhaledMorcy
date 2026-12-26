@@ -1,21 +1,32 @@
 import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
-import { uploadMediaAsset } from "@/lib/mediaLifecycle";
+import {
+  FILE_SIZE_LIMITS,
+  isSafeFolderSegment,
+  uploadMediaAsset,
+} from "@/lib/mediaLifecycle";
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
     const formData = await request.formData();
-    const file = formData.get("file") as File | null;
-    const rawQuizId = (formData.get("quizId") as string | null)?.trim() || "draft";
-    const quizId = /^[a-zA-Z0-9_-]{1,64}$/.test(rawQuizId) ? rawQuizId : "draft";
+    const rawFile = formData.get("file");
+    const rawQuizId = formData.get("quizId");
+    const trimmedQuizId =
+      typeof rawQuizId === "string" ? rawQuizId.trim() : "";
+    const quizId = isSafeFolderSegment(trimmedQuizId) ? trimmedQuizId : "draft";
 
-    if (!file) {
+    if (!(rawFile instanceof File)) {
       return apiError("الملف مطلوب", 400);
     }
 
-    const buffer = Buffer.from(await file.arrayBuffer());
+    if (rawFile.size > FILE_SIZE_LIMITS.IMAGE) {
+      const maxSizeMB = FILE_SIZE_LIMITS.IMAGE / (1024 * 1024);
+      return apiError(`حجم الملف كبير جداً. الحد الأقصى: ${maxSizeMB}MB`, 413);
+    }
+
+    const buffer = Buffer.from(await rawFile.arrayBuffer());
     const result = await uploadMediaAsset({
       buffer,
-      originalName: file.name,
+      originalName: rawFile.name,
       usage: "QUIZ",
       kind: "image",
       folder: `quizzes/${quizId}`,
