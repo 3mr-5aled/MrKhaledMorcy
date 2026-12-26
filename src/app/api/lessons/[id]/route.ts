@@ -4,6 +4,8 @@ import {
   apiSuccess,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
@@ -12,8 +14,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const lessonSchema = z.object({
-  name: z.string().min(1).optional(),
-  unitId: z.string().min(1).optional(),
+  name: z.string().min(1).max(200).optional(),
+  unitId: z.string().min(1).max(64).optional(),
   order: z.number().int().min(0).optional(),
 });
 
@@ -62,8 +64,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const validatedData = lessonSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = lessonSchema.parse(bodyResult.data);
 
     const lesson = await db.lesson.update({
       where: { id },

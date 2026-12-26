@@ -1,5 +1,11 @@
 import { logActivity } from "@/lib/activity";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
@@ -8,23 +14,25 @@ import { isHttpUrl } from "@/lib/urlSafety";
 import { z } from "zod";
 
 const sessionSchema = z.object({
-  title: z.string().min(1, "عنوان الحصة مطلوب"),
+  title: z.string().min(1, "عنوان الحصة مطلوب").max(200),
   slug: z.string().max(20, "الرمز طويل جداً").optional().default(""),
-  description: z.string().optional().nullable(),
+  description: z.string().max(3_000).optional().nullable(),
   sessionLink: z
     .string()
+    .max(1_000)
     .refine((val) => isHttpUrl(val), "رابط الحصة غير صالح"),
   whatsappLink: z.preprocess(
     (value) => (value === "" ? null : value),
     z
       .string()
+      .max(1_000)
       .refine((val) => isHttpUrl(val), "رابط مجموعة الواتساب غير صالح")
       .optional()
       .nullable(),
   ),
   sessionDateTime: z.string().datetime("ميعاد الحصة غير صالح"),
   durationMinutes: z.number().int().min(1).max(600).default(120),
-  gradeId: z.string().min(1, "الصف الدراسي مطلوب"),
+  gradeId: z.string().min(1, "الصف الدراسي مطلوب").max(64),
 });
 
 export const GET = withAdminGuard(
@@ -61,8 +69,12 @@ export const GET = withAdminGuard(
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const validatedData = sessionSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = sessionSchema.parse(bodyResult.data);
     const grade = await db.grade.findUnique({
       where: { id: validatedData.gradeId },
     });

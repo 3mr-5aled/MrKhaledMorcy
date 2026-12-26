@@ -1,13 +1,19 @@
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { z } from "zod";
 
 const gradeSchema = z.object({
-  name: z.string().min(1, "اسم المرحلة مطلوب"),
-  slug: z.string().optional(),
-  stage: z.string().min(1, "المستوى الدراسي مطلوب"),
-  color: z.string().optional(),
+  name: z.string().min(1, "اسم المرحلة مطلوب").max(120),
+  slug: z.string().max(120).optional(),
+  stage: z.string().min(1, "المستوى الدراسي مطلوب").max(120),
+  color: z.string().max(32).optional(),
   order: z.number().int().min(0).default(0),
 });
 
@@ -40,8 +46,12 @@ export async function GET() {
 // POST create new grade
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const validatedData = gradeSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = gradeSchema.parse(bodyResult.data);
 
     // Generate slug if not provided
     const slug = validatedData.slug || generateSlug(validatedData.name);

@@ -150,6 +150,22 @@ describe("Route Guard (apiResponse)", () => {
       );
       expect(res500.status).toBe(500);
       expect(await res500.json()).toEqual({ error: "فشل التنفيذ" });
+
+      const prisma404 = withAdminGuard(
+        async () => {
+          throw Object.assign(new Error("Record not found"), { code: "P2025" });
+        },
+        { resolveSession: async () => ({ user: { id: "a1", role: "ADMIN" } }) },
+      );
+      expect((await prisma404(new Request("http://localhost/api/test"), {})).status).toBe(404);
+
+      const prisma409 = withAdminGuard(
+        async () => {
+          throw Object.assign(new Error("Unique constraint"), { code: "P2002" });
+        },
+        { resolveSession: async () => ({ user: { id: "a1", role: "ADMIN" } }) },
+      );
+      expect((await prisma409(new Request("http://localhost/api/test"), {})).status).toBe(409);
     });
   });
 

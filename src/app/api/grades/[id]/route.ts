@@ -1,14 +1,20 @@
 import { logActivity } from "@/lib/activity";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const gradeSchema = z.object({
-  name: z.string().min(1).optional(),
-  slug: z.string().optional(),
-  stage: z.string().min(1).optional(),
-  color: z.string().optional(),
+  name: z.string().min(1).max(120).optional(),
+  slug: z.string().max(120).optional(),
+  stage: z.string().min(1).max(120).optional(),
+  color: z.string().max(32).optional(),
   order: z.number().int().min(0).optional(),
 });
 
@@ -57,11 +63,21 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const validatedData = gradeSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = gradeSchema.parse(bodyResult.data);
 
     // Generate slug if name is being updated and slug is not provided
-    const updateData: any = { ...validatedData };
+    const updateData: {
+      name?: string;
+      slug?: string;
+      stage?: string;
+      color?: string;
+      order?: number;
+    } = { ...validatedData };
     if (validatedData.name && !validatedData.slug) {
       updateData.slug = generateSlug(validatedData.name);
     }

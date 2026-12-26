@@ -4,6 +4,8 @@ import {
   apiSuccess,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import {
@@ -20,33 +22,43 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const answerSchema = z.object({
-  title: z.string().min(1).optional(),
-  description: z.string().optional().nullable(),
+  title: z.string().min(1).max(300).optional(),
+  description: z.string().max(5_000).optional().nullable(),
   type: z
     .enum(["PDF", "IMAGE", "YOUTUBE", "DRIVE", "EXTERNAL_LINK"])
     .optional(),
   url: z
     .string()
+    .max(1_000)
     .refine((val) => !val || isSafeMediaPathOrUrl(val), {
       message: "رابط الملف غير صالح",
     })
     .optional(),
   images: z
     .array(
-      z.string().refine((val) => isSafeMediaPathOrUrl(val), {
-        message: "رابط الصورة غير صالح",
-      }),
+      z
+        .string()
+        .max(1_000)
+        .refine((val) => isSafeMediaPathOrUrl(val), {
+          message: "رابط الصورة غير صالح",
+        }),
     )
+    .max(100)
     .optional(),
   thumbnails: z
     .array(
-      z.string().refine((val) => isSafeMediaPathOrUrl(val), {
-        message: "رابط الصورة المصغرة غير صالح",
-      }),
+      z
+        .string()
+        .max(1_000)
+        .refine((val) => isSafeMediaPathOrUrl(val), {
+          message: "رابط الصورة المصغرة غير صالح",
+        }),
     )
+    .max(100)
     .optional(),
   externalUrl: z
     .string()
+    .max(1_000)
     .refine((val) => !val || isHttpUrl(val), {
       message: "الرابط الخارجي يجب أن يبدأ بـ http:// أو https://",
     })
@@ -119,8 +131,14 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const validatedData = answerSchema.parse(normalizeAnswerBody(body));
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = answerSchema.parse(
+      normalizeAnswerBody(bodyResult.data as Record<string, unknown>),
+    );
 
     // Get old answer for comparison
     const oldAnswer = await db.answer.findUnique({

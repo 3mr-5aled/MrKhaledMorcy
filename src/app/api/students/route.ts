@@ -3,20 +3,28 @@ import {
   apiSuccess,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
+import { isSafeMediaPathOrUrl } from "@/lib/urlSafety";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const studentSchema = z.object({
-  name: z.string().min(1, "اسم الطالب مطلوب"),
-  gradeId: z.string().min(1, "الصف الدراسي مطلوب"),
-  studentGrade: z.number().int().min(0, "درجة الطالب يجب أن تكون رقم موجب"),
-  testGrade: z.number().int().min(1, "درجة الاختبار يجب أن تكون أكبر من صفر"),
+  name: z.string().min(1, "اسم الطالب مطلوب").max(150),
+  gradeId: z.string().min(1, "الصف الدراسي مطلوب").max(64),
+  studentGrade: z.number().int().min(0, "درجة الطالب يجب أن تكون رقم موجب").max(10_000),
+  testGrade: z.number().int().min(1, "درجة الاختبار يجب أن تكون أكبر من صفر").max(10_000),
   position: z.enum(["FIRST", "SECOND", "THIRD", "NONE"]).default("NONE"),
-  image: z.string().optional().nullable(),
+  image: z
+    .string()
+    .max(1_000)
+    .refine((val) => !val || isSafeMediaPathOrUrl(val), "رابط الصورة غير صالح")
+    .optional()
+    .nullable(),
   isVisible: z.boolean().default(true),
 });
 
@@ -100,8 +108,12 @@ export async function GET(request: Request) {
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const validatedData = studentSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = studentSchema.parse(bodyResult.data);
 
     const student = await db.student.create({
       data: validatedData,

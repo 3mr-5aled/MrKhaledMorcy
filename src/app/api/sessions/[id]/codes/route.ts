@@ -1,5 +1,13 @@
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import { logActivity } from "@/lib/activity";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import {
   computeCodesSummary,
   generateUniqueSessionCodes,
@@ -45,17 +53,21 @@ export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
       return apiError("الحصة المباشرة غير موجودة", 404);
     }
 
-    return apiSuccess(payload);
+    return apiSuccess(payload, 200, PRIVATE_NO_STORE_HEADERS);
   },
   { errorMessage: "حدث خطأ أثناء جلب أكواد الحصة" },
 );
 
 export const POST = withAdminGuard<{ params: Promise<{ id: string }> }>(
-  async (request, { params }) => {
+  async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const { count } = generateCodesSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.smallPublic,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const { count } = generateCodesSchema.parse(bodyResult.data);
     const liveSession = await db.liveSession.findUnique({
       where: { id },
       include: { grade: true },
@@ -76,22 +88,34 @@ export const POST = withAdminGuard<{ params: Promise<{ id: string }> }>(
       return apiError(result.error, 409);
     }
 
+    await logActivity({
+      action: "CREATE",
+      entityType: "session",
+      entityId: liveSession.id,
+      entityName: `${liveSession.title} (+${result.created} codes)`,
+      userId: session.user.id,
+    });
+
     const payload = await getSessionCodesPayload(id);
-    return apiSuccess(payload, 201);
+    return apiSuccess(payload, 201, PRIVATE_NO_STORE_HEADERS);
   },
   { errorMessage: "حدث خطأ أثناء إنشاء أكواد الحصة" },
 );
 
 const deleteCodesSchema = z.object({
-  codeIds: z.array(z.string()).min(1),
+  codeIds: z.array(z.string().min(1).max(64)).min(1).max(500),
 });
 
 export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
-  async (request, { params }) => {
+  async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const { codeIds } = deleteCodesSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const { codeIds } = deleteCodesSchema.parse(bodyResult.data);
 
     const liveSession = await db.liveSession.findUnique({
       where: { id },
@@ -108,8 +132,16 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
       },
     });
 
+    await logActivity({
+      action: "DELETE",
+      entityType: "session",
+      entityId: liveSession.id,
+      entityName: `${liveSession.title} (-${codeIds.length} codes)`,
+      userId: session.user.id,
+    });
+
     const payload = await getSessionCodesPayload(id);
-    return apiSuccess(payload);
+    return apiSuccess(payload, 200, PRIVATE_NO_STORE_HEADERS);
   },
   { errorMessage: "حدث خطأ أثناء حذف الأكواد" },
 );

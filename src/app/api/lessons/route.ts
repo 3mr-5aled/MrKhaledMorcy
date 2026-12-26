@@ -1,11 +1,17 @@
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { z } from "zod";
 
 const lessonSchema = z.object({
-  name: z.string().min(1, "اسم الدرس مطلوب"),
-  unitId: z.string().min(1, "الوحدة مطلوبة"),
+  name: z.string().min(1, "اسم الدرس مطلوب").max(200),
+  unitId: z.string().min(1, "الوحدة مطلوبة").max(64),
   order: z.number().int().min(0).default(0),
 });
 
@@ -38,8 +44,12 @@ export async function GET(request: Request) {
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const validatedData = lessonSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = lessonSchema.parse(bodyResult.data);
 
     const lesson = await db.lesson.create({
       data: validatedData,

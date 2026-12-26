@@ -4,6 +4,8 @@ import {
   apiSuccess,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import {
@@ -35,26 +37,34 @@ const safeOptionalHttpUrl = z
 
 const answerSchema = z
   .object({
-    title: z.string().min(1, "العنوان مطلوب"),
-    description: z.string().optional().nullable(),
+    title: z.string().min(1, "العنوان مطلوب").max(300),
+    description: z.string().max(5_000).optional().nullable(),
     type: z.enum(["PDF", "IMAGE", "YOUTUBE", "DRIVE", "EXTERNAL_LINK"], {
       message: "نوع الإجابة غير صالح",
     }),
     url: safeOptionalMediaUrl,
     images: z
       .array(
-        z.string().refine((val) => isSafeMediaPathOrUrl(val), {
-          message: "رابط الصورة غير صالح",
-        }),
+        z
+          .string()
+          .max(1_000)
+          .refine((val) => isSafeMediaPathOrUrl(val), {
+            message: "رابط الصورة غير صالح",
+          }),
       )
+      .max(100)
       .optional()
       .default([]),
     thumbnails: z
       .array(
-        z.string().refine((val) => isSafeMediaPathOrUrl(val), {
-          message: "رابط الصورة المصغرة غير صالح",
-        }),
+        z
+          .string()
+          .max(1_000)
+          .refine((val) => isSafeMediaPathOrUrl(val), {
+            message: "رابط الصورة المصغرة غير صالح",
+          }),
       )
+      .max(100)
       .optional()
       .default([]),
     externalUrl: safeOptionalHttpUrl,
@@ -138,8 +148,14 @@ export async function GET(request: Request) {
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const validatedData = answerSchema.parse(normalizeAnswerBody(body));
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = answerSchema.parse(
+      normalizeAnswerBody(bodyResult.data as Record<string, unknown>),
+    );
 
     const placement = await resolveCurriculumPlacement({
       lessonId: validatedData.lessonId,

@@ -4,21 +4,29 @@ import {
   apiSuccess,
   getAuthSession,
   isAdminSession,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { deleteMediaAsset } from "@/lib/mediaLifecycle";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
+import { isSafeMediaPathOrUrl } from "@/lib/urlSafety";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const studentUpdateSchema = z.object({
-  name: z.string().min(1).optional(),
-  gradeId: z.string().min(1).optional(),
-  studentGrade: z.number().int().min(0).optional(),
-  testGrade: z.number().int().min(1).optional(),
+  name: z.string().min(1).max(150).optional(),
+  gradeId: z.string().min(1).max(64).optional(),
+  studentGrade: z.number().int().min(0).max(10_000).optional(),
+  testGrade: z.number().int().min(1).max(10_000).optional(),
   position: z.enum(["FIRST", "SECOND", "THIRD", "NONE"]).optional(),
-  image: z.string().min(1).optional(),
+  image: z
+    .string()
+    .max(1_000)
+    .refine((val) => !val || isSafeMediaPathOrUrl(val), "رابط الصورة غير صالح")
+    .optional()
+    .nullable(),
   isVisible: z.boolean().optional(),
 });
 
@@ -65,8 +73,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const validatedData = studentUpdateSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = studentUpdateSchema.parse(bodyResult.data);
 
     const student = await db.student.update({
       where: { id },

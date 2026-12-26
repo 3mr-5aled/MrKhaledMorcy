@@ -207,13 +207,30 @@ export function verifyCronRequest(
   return null;
 }
 
-/** Maps Zod validation errors and unexpected exceptions to uniform JSON responses. */
+/** Maps Zod validation errors, common Prisma errors, and unexpected exceptions to uniform JSON responses. */
 export function handleRouteError(
   error: unknown,
   fallbackMessage = "حدث خطأ غير متوقع",
 ): NextResponse {
   if (error instanceof ZodError) {
     return apiValidationError(error.issues);
+  }
+  if (
+    error &&
+    typeof error === "object" &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string"
+  ) {
+    const code = (error as { code: string }).code;
+    if (code === "P2025") {
+      return apiError("العنصر المطلوب غير موجود", 404);
+    }
+    if (code === "P2002") {
+      return apiError("هذا السجل موجود بالفعل", 409);
+    }
+    if (code === "P2003") {
+      return apiError("المرجع المرتبط غير موجود", 400);
+    }
   }
   console.error(fallbackMessage, error);
   return apiError(fallbackMessage, 500);

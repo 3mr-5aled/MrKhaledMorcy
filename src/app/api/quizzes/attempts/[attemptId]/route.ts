@@ -3,9 +3,12 @@ import {
   apiError,
   apiSuccess,
   apiValidationError,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import {
   computeManualGradeUpdate,
   recalculateAttemptTotals,
@@ -15,15 +18,16 @@ import type { QuestionType } from "@/types/quiz";
 import { z } from "zod";
 
 const manualGradeSchema = z.object({
-  teacherFeedback: z.string().optional().nullable(),
+  teacherFeedback: z.string().max(5_000).optional().nullable(),
   grades: z
     .array(
       z.object({
-        answerId: z.string().min(1),
-        pointsAwarded: z.number().min(0),
-        feedback: z.string().optional().nullable(),
+        answerId: z.string().min(1).max(64),
+        pointsAwarded: z.number().min(0).max(1_000),
+        feedback: z.string().max(2_000).optional().nullable(),
       }),
     )
+    .max(250)
     .default([]),
 });
 
@@ -67,10 +71,14 @@ export const GET = withAdminGuard<{ params: Promise<{ attemptId: string }> }>(
         requiresManualGrading: meta.requiresManualGrading,
       }));
 
-    return apiSuccess({
-      ...attempt,
-      answers: orderedAnswers,
-    });
+    return apiSuccess(
+      {
+        ...attempt,
+        answers: orderedAnswers,
+      },
+      200,
+      PRIVATE_NO_STORE_HEADERS,
+    );
   },
   { errorMessage: "حدث خطأ أثناء جلب تفاصيل المحاولة" },
 );
@@ -79,8 +87,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ attemptId: string }> }>(
   async (request, { params }, session) => {
     const { attemptId } = await params;
 
-    const body = await request.json();
-    const parsed = manualGradeSchema.safeParse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = manualGradeSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return apiValidationError(parsed.error.issues);
     }

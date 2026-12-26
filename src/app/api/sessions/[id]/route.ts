@@ -1,5 +1,11 @@
 import { logActivity } from "@/lib/activity";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
@@ -8,24 +14,26 @@ import { isHttpUrl } from "@/lib/urlSafety";
 import { z } from "zod";
 
 const sessionSchema = z.object({
-  title: z.string().min(1).optional(),
+  title: z.string().min(1).max(200).optional(),
   slug: z.string().max(20).optional(),
-  description: z.string().optional().nullable(),
+  description: z.string().max(3_000).optional().nullable(),
   sessionLink: z
     .string()
+    .max(1_000)
     .refine((val) => isHttpUrl(val), "رابط الحصة غير صالح")
     .optional(),
   whatsappLink: z.preprocess(
     (value) => (value === "" ? null : value),
     z
       .string()
+      .max(1_000)
       .refine((val) => isHttpUrl(val), "رابط مجموعة الواتساب غير صالح")
       .optional()
       .nullable(),
   ),
   sessionDateTime: z.string().datetime().optional(),
   durationMinutes: z.number().int().min(1).max(600).optional(),
-  gradeId: z.string().min(1).optional(),
+  gradeId: z.string().min(1).max(64).optional(),
 });
 
 export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
@@ -61,8 +69,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {
     const { id } = await params;
 
-    const body = await request.json();
-    const validatedData = sessionSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = sessionSchema.parse(bodyResult.data);
     const oldSession = await db.liveSession.findUnique({ where: { id } });
 
     if (!oldSession) {

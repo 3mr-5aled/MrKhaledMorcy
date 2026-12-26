@@ -1,12 +1,18 @@
 import { logActivity } from "@/lib/activity";
 import { db } from "@/lib/db";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  readBoundedJson,
+  REQUEST_BODY_LIMITS,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { z } from "zod";
 
 const unitSchema = z.object({
-  name: z.string().min(1, "اسم الوحدة مطلوب"),
-  slug: z.string().optional(),
-  gradeId: z.string().min(1, "المرحلة الدراسية مطلوبة"),
+  name: z.string().min(1, "اسم الوحدة مطلوب").max(200),
+  slug: z.string().max(200).optional(),
+  gradeId: z.string().min(1, "المرحلة الدراسية مطلوبة").max(64),
   order: z.number().int().min(0).default(0),
 });
 
@@ -42,8 +48,12 @@ export async function GET(request: Request) {
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const body = await request.json();
-    const validatedData = unitSchema.parse(body);
+    const bodyResult = await readBoundedJson(
+      request,
+      REQUEST_BODY_LIMITS.adminPayload,
+    );
+    if (!bodyResult.ok) return bodyResult.response;
+    const validatedData = unitSchema.parse(bodyResult.data);
 
     // Generate slug if not provided (fallback to timestamp if name has only punctuation)
     const slug =
