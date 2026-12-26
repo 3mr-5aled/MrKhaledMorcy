@@ -1,12 +1,82 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
-import { useSessions, statusLabel, statusClass } from "@/hooks/useSessions";
-import SessionForm from "@/components/admin/sessions/SessionForm";
+import {
+  GradeNavigationRail,
+  MasterDetailLayout,
+} from "@/components/admin/navigation";
+import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
 import CodeManager from "@/components/admin/sessions/CodeManager";
-import { Plus, AlertTriangle } from "lucide-react";
+import SessionForm from "@/components/admin/sessions/SessionForm";
+import { usePinnedGrades } from "@/hooks/usePinnedGrades";
+import {
+  type LiveSession,
+  type SessionStatusFilter,
+  useSessions,
+} from "@/hooks/useSessions";
+import {
+  Calendar,
+  ChevronLeft,
+  Clock,
+  MessageCircle,
+  Pencil,
+  Pin,
+  Plus,
+  Search,
+  Tag,
+  Trash2,
+  Users,
+  Video,
+  X,
+} from "lucide-react";
+
+function SessionStatusPill({ status }: { status: LiveSession["status"] }) {
+  if (status === "Live") {
+    return (
+      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#06D6A0]/15 text-emerald-800 border border-[#06D6A0]/35">
+        <span className="w-2 h-2 rounded-full bg-[#06D6A0] animate-pulse" />
+        مباشرة الآن
+      </span>
+    );
+  }
+  if (status === "Upcoming") {
+    return (
+      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#FFC43D]/25 text-amber-950 border border-[#FFC43D]/45">
+        <Clock className="w-3 h-3" />
+        قادمة
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-gray-200/80 text-gray-600">
+      انتهت
+    </span>
+  );
+}
+
+function SessionAttendanceBar({ session }: { session: LiveSession }) {
+  const { redeemedCodes, totalGenerated, attendanceRate } = session.analytics;
+  return (
+    <div className="space-y-1 min-w-[145px]">
+      <div className="flex items-center justify-between text-[11px] font-extrabold gap-2">
+        <span className="text-gray-600 inline-flex items-center gap-1">
+          <Users className="w-3.5 h-3.5 text-[#1B9AAA]" />
+          {redeemedCodes} / {totalGenerated} كود
+        </span>
+        <span className="text-[#1B9AAA]">{attendanceRate}%</span>
+      </div>
+      <div className="h-1.5 w-full rounded-full bg-gray-200 overflow-hidden">
+        <div
+          className="h-full rounded-full bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] transition-all duration-300"
+          style={{ width: `${Math.min(100, attendanceRate)}%` }}
+        />
+      </div>
+    </div>
+  );
+}
 
 export default function AdminSessionsPage() {
+  const { pinnedIds, isPinned, togglePin } = usePinnedGrades();
   const {
     sessions,
     grades,
@@ -19,19 +89,29 @@ export default function AdminSessionsPage() {
     showForm,
     setShowForm,
     isLoading,
+    isSubmitting,
     isCodesLoading,
     isGenerating,
     filterGrade,
-    setFilterGrade,
+    selectGrade,
+    statusFilter,
+    setStatusFilter,
+    statusCounts,
+    getGradeCount,
     searchQuery,
     setSearchQuery,
     customCodeCount,
     setCustomCodeCount,
     deleteConfirm,
     setDeleteConfirm,
+    isDeletingSession,
     codeFilter,
     setCodeFilter,
+    codeSearch,
+    setCodeSearch,
     selectedCodes,
+    showDeleteCodesConfirm,
+    setShowDeleteCodesConfirm,
     isDeletingCodes,
     isPrinting,
     isExportingExcel,
@@ -39,6 +119,7 @@ export default function AdminSessionsPage() {
     isExportingAttendance,
     filteredSessions,
     filteredCodes,
+    closeSessionStudio,
     openCreateForm,
     openEditForm,
     handleSubmit,
@@ -46,7 +127,8 @@ export default function AdminSessionsPage() {
     loadCodes,
     toggleSelectCode,
     toggleSelectAllCodes,
-    deleteSelectedCodes,
+    requestDeleteSelectedCodes,
+    confirmDeleteSelectedCodes,
     generateCodes,
     exportExcel,
     exportAttendanceSheet,
@@ -55,15 +137,32 @@ export default function AdminSessionsPage() {
     resetForm,
   } = useSessions();
 
+  const activeGrade = grades.find((g) => g.id === filterGrade) ?? null;
+  const activeScopeLabel = activeGrade ? activeGrade.name : "جميع المراحل";
+  const hasActiveFilters =
+    searchQuery.trim().length > 0 || statusFilter !== "all";
+
+  const statusTabs: Array<{
+    key: SessionStatusFilter;
+    label: string;
+    count: number;
+  }> = [
+    { key: "all", label: "الكل", count: statusCounts.all },
+    { key: "Live", label: "مباشرة الآن", count: statusCounts.Live },
+    { key: "Upcoming", label: "قادمة", count: statusCounts.Upcoming },
+    { key: "Finished", label: "منتهية", count: statusCounts.Finished },
+  ];
+
   return (
-    <div>
+    <div className="space-y-6">
       <PageHeader
         title="إدارة الحصص المباشرة"
-        description="إنشاء حصص مباشرة وتوليد أكواد دخول للطلاب"
+        description="اضغط على أي حصة للدخول مباشرة إلى بياناتها وإدارة أكواد الدخول والحضور"
         action={
           <button
+            type="button"
             onClick={openCreateForm}
-            className="px-6 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
+            className="px-5 py-3 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold hover:shadow-lg transition-all inline-flex items-center gap-2"
           >
             <Plus className="w-5 h-5" />
             <span>إضافة حصة جديدة</span>
@@ -71,220 +170,332 @@ export default function AdminSessionsPage() {
         }
       />
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-6">
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-600 mb-1">Generated Codes</p>
-          <p className="text-3xl font-bold text-gray-900">
-            {sessions.reduce(
-              (total, session) => total + session.analytics.totalGenerated,
-              0,
-            )}
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-600 mb-1">Redeemed Codes</p>
-          <p className="text-3xl font-bold text-gray-900">
-            {sessions.reduce(
-              (total, session) => total + session.analytics.redeemedCodes,
-              0,
-            )}
-          </p>
-        </div>
-        <div className="bg-white rounded-2xl p-5 shadow-sm border border-gray-100">
-          <p className="text-sm text-gray-600 mb-1">Live Sessions</p>
-          <p className="text-3xl font-bold text-gray-900">
-            {sessions.filter((session) => session.status === "Live").length}
-          </p>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 mb-6">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <input
-            type="text"
-            placeholder="بحث..."
-            value={searchQuery}
-            onChange={(event) => setSearchQuery(event.target.value)}
-            className="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
+      <MasterDetailLayout
+        activeScopeLabel={activeScopeLabel}
+        rail={
+          <GradeNavigationRail
+            grades={grades}
+            selectedGradeId={filterGrade}
+            onSelectGrade={selectGrade}
+            getCount={getGradeCount}
+            totalCount={sessions.length}
+            pinnedIds={pinnedIds}
+            onTogglePin={togglePin}
           />
-          <select
-            value={filterGrade}
-            onChange={(event) => setFilterGrade(event.target.value)}
-            className="px-4 py-2 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-          >
-            <option value="">كل الصفوف</option>
-            {grades.map((grade) => (
-              <option key={grade.id} value={grade.id}>
-                {grade.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 xl:grid-cols-[minmax(0,1fr)_420px] gap-6">
-        <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50 border-b border-gray-200">
-                <tr>
-                  <th className="px-6 py-4 text-right text-sm font-bold text-gray-700">
-                    الحصة
-                  </th>
-                  <th className="px-6 py-4 text-right text-sm font-bold text-gray-700">
-                    الصف
-                  </th>
-                  <th className="px-6 py-4 text-right text-sm font-bold text-gray-700">
-                    الميعاد
-                  </th>
-                  <th className="px-6 py-4 text-right text-sm font-bold text-gray-700">
-                    الحالة
-                  </th>
-                  <th className="px-6 py-4 text-right text-sm font-bold text-gray-700">
-                    الحضور
-                  </th>
-                  <th className="px-6 py-4 text-right text-sm font-bold text-gray-700">
-                    إجراءات
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {isLoading ? (
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i} className="animate-pulse">
-                      <td className="px-6 py-4">
-                        <div className="h-5 bg-gray-200 rounded-lg w-1/2 mb-2"></div>
-                        <div className="h-4 bg-gray-200 rounded-lg w-3/4"></div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="h-5 bg-gray-200 rounded-lg w-16"></div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="h-5 bg-gray-200 rounded-lg w-24"></div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="h-6 bg-gray-200 rounded-full w-16"></div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="h-5 bg-gray-200 rounded-lg w-20"></div>
-                      </td>
-                      <td className="px-6 py-4">
-                        <div className="flex gap-2">
-                          <div className="h-8 bg-gray-200 rounded-lg w-8"></div>
-                          <div className="h-8 bg-gray-200 rounded-lg w-8"></div>
-                          <div className="h-8 bg-gray-200 rounded-lg w-8"></div>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
-                ) : filteredSessions.length === 0 ? (
-                  <tr>
-                    <td
-                      colSpan={6}
-                      className="px-6 py-12 text-center text-gray-500"
-                    >
-                      لا توجد حصص مباشرة
-                    </td>
-                  </tr>
+        }
+      >
+        {selectedSession ? (
+          <CodeManager
+            selectedSession={selectedSession}
+            codeAnalytics={codeAnalytics}
+            isGenerating={isGenerating}
+            isCodesLoading={isCodesLoading}
+            customCodeCount={customCodeCount}
+            setCustomCodeCount={setCustomCodeCount}
+            generateCodes={generateCodes}
+            printCards={printCards}
+            exportPdf={exportPdf}
+            exportExcel={exportExcel}
+            exportAttendanceSheet={exportAttendanceSheet}
+            codes={codes}
+            filteredCodes={filteredCodes}
+            codeFilter={codeFilter}
+            setCodeFilter={setCodeFilter}
+            codeSearch={codeSearch}
+            setCodeSearch={setCodeSearch}
+            selectedCodes={selectedCodes}
+            toggleSelectCode={toggleSelectCode}
+            toggleSelectAllCodes={toggleSelectAllCodes}
+            requestDeleteSelectedCodes={requestDeleteSelectedCodes}
+            isDeletingCodes={isDeletingCodes}
+            isPrinting={isPrinting}
+            isExportingExcel={isExportingExcel}
+            isExportingPdf={isExportingPdf}
+            isExportingAttendance={isExportingAttendance}
+            onBack={closeSessionStudio}
+            onEdit={openEditForm}
+            onDelete={setDeleteConfirm}
+          />
+        ) : (
+          <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+            {/* Workspace Header */}
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-gray-100">
+              <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                {activeGrade ? (
+                  <span
+                    className="w-3.5 h-3.5 rounded-full flex-shrink-0"
+                    style={{ backgroundColor: activeGrade.color || "#1B9AAA" }}
+                  />
                 ) : (
-                  filteredSessions.map((session) => (
-                    <tr
-                      key={session.id}
-                      className={`hover:bg-gray-50 cursor-pointer transition-colors ${
-                        selectedSession?.id === session.id ? "bg-[#1B9AAA]/5" : ""
-                      }`}
-                      onClick={() => loadCodes(session)}
-                    >
-                      <td className="px-6 py-4">
-                        <div className="font-semibold text-gray-900">
-                          {session.title}
-                        </div>
-                        {session.description && (
-                          <div className="text-sm text-gray-500 mt-1">
-                            {session.description}
-                          </div>
-                        )}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
-                        {session.grade.name}
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
-                        {session.formattedSessionDateTime}
-                      </td>
-                      <td className="px-6 py-4">
-                        <span
-                          className={`px-3 py-1 rounded-full text-xs font-bold ${statusClass(
-                            session.status,
-                          )}`}
-                        >
-                          {statusLabel(session.status)}
-                        </span>
-                      </td>
-                      <td className="px-6 py-4 text-sm text-gray-600">
-                        {session.analytics.redeemedCodes} /{" "}
-                        {session.analytics.totalGenerated} (
-                        {session.analytics.attendanceRate}%)
-                      </td>
-                      <td className="px-6 py-4">
-                        <div
-                          className="flex items-center gap-3"
-                          onClick={(e) => e.stopPropagation()}
-                        >
-                          <button
-                            onClick={() => loadCodes(session)}
-                            className="text-[#1B9AAA] hover:text-[#06D6A0] font-semibold text-sm"
-                          >
-                            الأكواد
-                          </button>
-                          <button
-                            onClick={() => openEditForm(session)}
-                            className="text-[#9B59B6] hover:text-[#8E44AD] font-semibold text-sm"
-                          >
-                            تعديل
-                          </button>
-                          <button
-                            onClick={() => setDeleteConfirm(session.id)}
-                            className="text-[#EF476F] hover:text-red-600 font-semibold text-sm"
-                          >
-                            حذف
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))
+                  <span className="w-9 h-9 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] flex items-center justify-center flex-shrink-0">
+                    <Video className="w-4 h-4" />
+                  </span>
                 )}
-              </tbody>
-            </table>
-          </div>
-        </div>
+                <h2 className="text-lg font-extrabold text-[#1A1A1A] truncate">
+                  {activeScopeLabel}
+                </h2>
+                <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-gray-100 text-gray-600">
+                  {filteredSessions.length} حصة
+                </span>
+                {statusCounts.Live > 0 && (
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#06D6A0]/15 text-emerald-800 border border-[#06D6A0]/35">
+                    <span className="w-2 h-2 rounded-full bg-[#06D6A0] animate-pulse" />
+                    {statusCounts.Live} مباشرة
+                  </span>
+                )}
+              </div>
 
-        <CodeManager
-          selectedSession={selectedSession}
-          codeAnalytics={codeAnalytics}
-          isGenerating={isGenerating}
-          isCodesLoading={isCodesLoading}
-          customCodeCount={customCodeCount}
-          setCustomCodeCount={setCustomCodeCount}
-          generateCodes={generateCodes}
-          printCards={printCards}
-          exportPdf={exportPdf}
-          exportExcel={exportExcel}
-          exportAttendanceSheet={exportAttendanceSheet}
-          codes={codes}
-          filteredCodes={filteredCodes}
-          codeFilter={codeFilter}
-          setCodeFilter={setCodeFilter}
-          selectedCodes={selectedCodes}
-          toggleSelectCode={toggleSelectCode}
-          toggleSelectAllCodes={toggleSelectAllCodes}
-          deleteSelectedCodes={deleteSelectedCodes}
-          isDeletingCodes={isDeletingCodes}
-          isPrinting={isPrinting}
-          isExportingExcel={isExportingExcel}
-          isExportingPdf={isExportingPdf}
-          isExportingAttendance={isExportingAttendance}
-        />
-      </div>
+              {activeGrade && (
+                <button
+                  type="button"
+                  onClick={() => togglePin(activeGrade.id)}
+                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-extrabold border transition-colors ${
+                    isPinned(activeGrade.id)
+                      ? "bg-[#FFC43D]/20 border-[#FFC43D]/50 text-amber-950"
+                      : "bg-gray-50 border-gray-200 text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  <Pin className="w-3.5 h-3.5" />
+                  <span>
+                    {isPinned(activeGrade.id) ? "مثبتة بالأعلى" : "تثبيت الصف"}
+                  </span>
+                </button>
+              )}
+            </div>
+
+            {/* Contextual Search + Status Filters */}
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+              <div className="relative flex-1">
+                <Search className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="ابحث بعنوان الحصة، الوصف، أو الرمز..."
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                  className="w-full pr-10 pl-9 py-2.5 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery("")}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+                    aria-label="مسح البحث"
+                  >
+                    <X className="w-4 h-4" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {statusTabs.map((tab) => {
+                  const active = statusFilter === tab.key;
+                  return (
+                    <button
+                      key={tab.key}
+                      type="button"
+                      onClick={() => setStatusFilter(tab.key)}
+                      className={`px-3 py-2 rounded-xl text-xs font-extrabold transition-colors inline-flex items-center gap-1.5 ${
+                        active
+                          ? "bg-[#1B9AAA] text-white shadow-sm"
+                          : "bg-gray-100 text-gray-600 hover:bg-gray-200"
+                      }`}
+                    >
+                      <span>{tab.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-md text-[10px] ${
+                          active
+                            ? "bg-white/20 text-white"
+                            : "bg-white text-gray-600"
+                        }`}
+                      >
+                        {tab.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Sessions List */}
+            {isLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 4 }).map((_, index) => (
+                  <div
+                    key={index}
+                    className="p-4 rounded-2xl border border-gray-100 bg-gray-50/70 animate-pulse flex flex-wrap items-center justify-between gap-4"
+                  >
+                    <div className="space-y-2 flex-1 min-w-[200px]">
+                      <div className="h-5 bg-gray-200 rounded-lg w-1/2" />
+                      <div className="h-3.5 bg-gray-200 rounded-lg w-2/3" />
+                    </div>
+                    <div className="h-8 bg-gray-200 rounded-xl w-36" />
+                    <div className="h-8 bg-gray-200 rounded-xl w-24" />
+                  </div>
+                ))}
+              </div>
+            ) : filteredSessions.length === 0 ? (
+              <div className="py-14 px-4 text-center space-y-3 rounded-2xl border border-dashed border-gray-200 bg-gray-50/50">
+                <div className="w-12 h-12 rounded-2xl bg-[#1B9AAA]/10 text-[#1B9AAA] flex items-center justify-center mx-auto">
+                  <Video className="w-6 h-6" />
+                </div>
+                <div className="space-y-1">
+                  <p className="font-extrabold text-sm text-[#1A1A1A]">
+                    {hasActiveFilters
+                      ? "لا توجد حصص مطابقة لنتائج البحث أو التصفية"
+                      : activeGrade
+                        ? `لا توجد حصص مباشرة لـ «${activeGrade.name}» بعد`
+                        : "لا توجد حصص مباشرة بعد"}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {hasActiveFilters
+                      ? "جرّب تغيير كلمة البحث أو حالة الحصة"
+                      : "ابدأ بإنشاء حصة جديدة لتوليد أكواد الدخول للطلاب"}
+                  </p>
+                </div>
+                <div className="pt-1 flex items-center justify-center gap-2">
+                  {hasActiveFilters ? (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSearchQuery("");
+                        setStatusFilter("all");
+                      }}
+                      className="px-4 py-2 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs font-extrabold hover:bg-gray-50 transition-colors"
+                    >
+                      إعادة ضبط الفلاتر
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={openCreateForm}
+                      className="px-4 py-2 rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white text-xs font-extrabold hover:shadow-md transition-all inline-flex items-center gap-1.5"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>إضافة حصة جديدة</span>
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-2.5">
+                {filteredSessions.map((session) => {
+                  const customSlug =
+                    session.slug && session.slug !== "SESSION"
+                      ? session.slug
+                      : null;
+
+                  return (
+                    <div
+                      key={session.id}
+                      onClick={() => void loadCodes(session)}
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          void loadCodes(session);
+                        }
+                      }}
+                      className="group flex flex-wrap items-center justify-between gap-4 p-4 rounded-2xl bg-gray-50/70 hover:bg-white border border-gray-200/80 hover:border-[#1B9AAA]/45 hover:shadow-sm transition-all cursor-pointer"
+                    >
+                      {/* Title + Metadata */}
+                      <div className="min-w-0 flex-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-extrabold text-sm sm:text-base text-[#1A1A1A] group-hover:text-[#1B9AAA] transition-colors">
+                            {session.title}
+                          </h3>
+                          <SessionStatusPill status={session.status} />
+                          {customSlug && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-extrabold font-mono bg-[#1B9AAA]/10 text-[#1B9AAA]"
+                              dir="ltr"
+                            >
+                              <Tag className="w-2.5 h-2.5" />
+                              {customSlug}
+                            </span>
+                          )}
+                        </div>
+
+                        {session.description && (
+                          <p className="text-xs text-gray-500 line-clamp-1">
+                            {session.description}
+                          </p>
+                        )}
+
+                        <div className="flex flex-wrap items-center gap-x-3.5 gap-y-1 text-xs font-semibold text-gray-500">
+                          {!activeGrade && (
+                            <span className="inline-flex items-center gap-1.5 text-gray-700 font-bold">
+                              <span
+                                className="w-2 h-2 rounded-full flex-shrink-0"
+                                style={{
+                                  backgroundColor:
+                                    session.grade.color || "#1B9AAA",
+                                }}
+                              />
+                              {session.grade.name}
+                            </span>
+                          )}
+                          <span className="inline-flex items-center gap-1">
+                            <Calendar className="w-3.5 h-3.5 text-[#1B9AAA]" />
+                            {session.formattedSessionDateTime}
+                          </span>
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-gray-400" />
+                            {session.durationMinutes} دقيقة
+                          </span>
+                          {session.whatsappLink && (
+                            <span className="inline-flex items-center gap-1 text-emerald-700">
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              واتساب
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Attendance Progress + Row Actions */}
+                      <div className="flex flex-wrap items-center gap-3 sm:gap-4 w-full sm:w-auto justify-between sm:justify-end">
+                        <SessionAttendanceBar session={session} />
+
+                        <div
+                          className="flex items-center gap-1.5"
+                          onClick={(event) => event.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => openEditForm(session)}
+                            className="p-2 rounded-xl text-gray-500 hover:text-[#1B9AAA] hover:bg-[#1B9AAA]/10 transition-colors"
+                            title="تعديل الحصة"
+                            aria-label={`تعديل ${session.title}`}
+                          >
+                            <Pencil className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDeleteConfirm(session)}
+                            className="p-2 rounded-xl text-gray-500 hover:text-[#EF476F] hover:bg-[#EF476F]/10 transition-colors"
+                            title="حذف الحصة"
+                            aria-label={`حذف ${session.title}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void loadCodes(session)}
+                            className="px-3 py-1.5 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] group-hover:bg-[#1B9AAA] group-hover:text-white text-xs font-extrabold inline-flex items-center gap-1 transition-colors"
+                          >
+                            <span>فتح الحصة</span>
+                            <ChevronLeft className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        )}
+      </MasterDetailLayout>
 
       {showForm && (
         <SessionForm
@@ -292,6 +503,7 @@ export default function AdminSessionsPage() {
           setFormData={setFormData}
           grades={grades}
           editingSession={editingSession}
+          isSubmitting={isSubmitting}
           onSubmit={handleSubmit}
           onClose={() => {
             setShowForm(false);
@@ -301,39 +513,37 @@ export default function AdminSessionsPage() {
       )}
 
       {deleteConfirm && (
-        <div
-          className="fixed inset-0 bg-black/60 backdrop-blur-sm z-50 flex items-center justify-center p-4"
-          onClick={() => setDeleteConfirm(null)}
-        >
-          <div
-            className="bg-white rounded-3xl p-8 max-w-md w-full shadow-2xl"
-            onClick={(event) => event.stopPropagation()}
-          >
-            <div className="w-16 h-16 rounded-full bg-[#EF476F]/10 flex items-center justify-center mx-auto mb-4">
-              <AlertTriangle className="w-8 h-8 text-[#EF476F]" />
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 text-center mb-2">
-              تأكيد الحذف
-            </h3>
-            <p className="text-gray-600 text-center mb-6">
-              هل أنت متأكد من حذف هذه الحصة؟ سيتم حذف الأكواد والحضور معها.
-            </p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => setDeleteConfirm(null)}
-                className="flex-1 px-6 py-3 border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
-              >
-                إلغاء
-              </button>
-              <button
-                onClick={handleDelete}
-                className="flex-1 px-6 py-3 bg-[#EF476F] text-white rounded-xl font-bold hover:bg-red-600 transition-all"
-              >
-                حذف
-              </button>
-            </div>
-          </div>
-        </div>
+        <ConfirmDeleteDialog
+          title="حذف الحصة المباشرة"
+          description="هل أنت متأكد من حذف هذه الحصة؟ سيتم حذف جميع الأكواد وسجل الحضور المرتبط بها نهائياً."
+          details={[
+            { label: "الحصة", value: deleteConfirm.title },
+            { label: "الصف الدراسي", value: deleteConfirm.grade.name },
+            {
+              label: "الأكواد / الحضور",
+              value: `${deleteConfirm.analytics.redeemedCodes} مستخدم من ${deleteConfirm.analytics.totalGenerated} كود`,
+            },
+          ]}
+          confirmLabel="حذف الحصة"
+          isDeleting={isDeletingSession}
+          onConfirm={handleDelete}
+          onCancel={() => setDeleteConfirm(null)}
+        />
+      )}
+
+      {showDeleteCodesConfirm && selectedSession && (
+        <ConfirmDeleteDialog
+          title="حذف الأكواد المحددة"
+          description="هل أنت متأكد من حذف الأكواد المحددة من هذه الحصة؟ لن يتمكن الطلاب من استخدامها بعد الحذف."
+          details={[
+            { label: "الحصة", value: selectedSession.title },
+            { label: "عدد الأكواد المحددة", value: `${selectedCodes.length} كود` },
+          ]}
+          confirmLabel={`حذف ${selectedCodes.length} كود`}
+          isDeleting={isDeletingCodes}
+          onConfirm={confirmDeleteSelectedCodes}
+          onCancel={() => setShowDeleteCodesConfirm(false)}
+        />
       )}
     </div>
   );

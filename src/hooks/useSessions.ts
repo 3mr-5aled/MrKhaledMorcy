@@ -1,13 +1,10 @@
-import { useCallback, useEffect, useState, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { formatForDateTimeInput, toUTC } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { isHttpUrl } from "@/lib/urlSafety";
+import type { Grade } from "@/types/entities";
 
-export interface Grade {
-  id: string;
-  name: string;
-  stage: string;
-}
+export type { Grade };
 
 export interface SessionAnalytics {
   totalGenerated: number;
@@ -50,7 +47,20 @@ export interface ExportCodeRow {
   enteredAt: string;
 }
 
-export const emptyForm = {
+export interface SessionFormState {
+  title: string;
+  slug: string;
+  description: string;
+  sessionLink: string;
+  whatsappLink: string;
+  sessionDateTime: string;
+  durationMinutes: number;
+  gradeId: string;
+}
+
+export type SessionStatusFilter = "all" | LiveSession["status"];
+
+export const emptyForm: SessionFormState = {
   title: "",
   slug: "",
   description: "",
@@ -66,7 +76,7 @@ export function statusLabel(status: LiveSession["status"]) {
     case "Upcoming":
       return "قادمة";
     case "Live":
-      return "مباشرة";
+      return "مباشرة الآن";
     case "Finished":
       return "انتهت";
   }
@@ -75,11 +85,11 @@ export function statusLabel(status: LiveSession["status"]) {
 export function statusClass(status: LiveSession["status"]) {
   switch (status) {
     case "Upcoming":
-      return "bg-[#FFC43D]/10 text-[#B7791F]";
+      return "bg-[#FFC43D]/25 text-amber-950 border border-[#FFC43D]/45";
     case "Live":
-      return "bg-[#06D6A0]/10 text-[#047857]";
+      return "bg-[#06D6A0]/15 text-emerald-800 border border-[#06D6A0]/35";
     case "Finished":
-      return "bg-gray-100 text-gray-700";
+      return "bg-gray-200/80 text-gray-600";
   }
 }
 
@@ -101,23 +111,34 @@ export function useSessions() {
   const [selectedSession, setSelectedSession] = useState<LiveSession | null>(
     null,
   );
-  const [editingSession, setEditingSession] = useState<LiveSession | null>(null);
-  const [formData, setFormData] = useState(emptyForm);
+  const [editingSession, setEditingSession] = useState<LiveSession | null>(
+    null,
+  );
+  const [formData, setFormData] = useState<SessionFormState>(emptyForm);
   const [showForm, setShowForm] = useState(false);
   const [isLoading, setIsLoading] = useState(true);
+  const [isSubmitting, setIsSubmitting] = useState(false);
   const [isCodesLoading, setIsCodesLoading] = useState(false);
   const [isGenerating, setIsGenerating] = useState(false);
   const [filterGrade, setFilterGrade] = useState("");
+  const [statusFilter, setStatusFilter] = useState<SessionStatusFilter>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [customCodeCount, setCustomCodeCount] = useState(10);
-  const [deleteConfirm, setDeleteConfirm] = useState<string | null>(null);
-  const [codeFilter, setCodeFilter] = useState<"all" | "redeemed" | "unused">("all");
+  const [deleteConfirm, setDeleteConfirm] = useState<LiveSession | null>(null);
+  const [isDeletingSession, setIsDeletingSession] = useState(false);
+  const [codeFilter, setCodeFilter] = useState<"all" | "redeemed" | "unused">(
+    "all",
+  );
+  const [codeSearch, setCodeSearch] = useState("");
   const [selectedCodes, setSelectedCodes] = useState<string[]>([]);
+  const [showDeleteCodesConfirm, setShowDeleteCodesConfirm] = useState(false);
   const [isDeletingCodes, setIsDeletingCodes] = useState(false);
   const [isExportingExcel, setIsExportingExcel] = useState(false);
   const [isPrinting, setIsPrinting] = useState(false);
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [isExportingAttendance, setIsExportingAttendance] = useState(false);
+
+  const codesAbortRef = useRef<AbortController | null>(null);
 
   const fetchInitialData = useCallback(async () => {
     try {
@@ -133,8 +154,17 @@ export function useSessions() {
         gradesRes.json(),
       ]);
 
-      setSessions(Array.isArray(sessionsData) ? sessionsData : []);
+      const nextSessions: LiveSession[] = Array.isArray(sessionsData)
+        ? sessionsData
+        : [];
+      setSessions(nextSessions);
       setGrades(Array.isArray(gradesData) ? gradesData : []);
+
+      // Keep opened session studio synchronized with freshest server record
+      setSelectedSession((current) => {
+        if (!current) return null;
+        return nextSessions.find((item) => item.id === current.id) ?? null;
+      });
     } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
     } finally {
@@ -168,29 +198,87 @@ export function useSessions() {
     })();
     return () => {
       active = false;
+      codesAbortRef.current?.abort();
     };
   }, []);
 
+  const gradeCountMap = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const session of sessions) {
+      map.set(session.gradeId, (map.get(session.gradeId) ?? 0) + 1);
+    }
+    return map;
+  }, [sessions]);
+
+  const getGradeCount = useCallback(
+    (gradeId: string) => gradeCountMap.get(gradeId) ?? 0,
+    [gradeCountMap],
+  );
+
+  const gradeScopedSessions = useMemo(() => {
+    if (!filterGrade) return sessions;
+    return sessions.filter((session) => session.gradeId === filterGrade);
+  }, [sessions, filterGrade]);
+
+  const statusCounts = useMemo(() => {
+    const counts = {
+      all: gradeScopedSessions.length,
+      Live: 0,
+      Upcoming: 0,
+      Finished: 0,
+    };
+    for (const session of gradeScopedSessions) {
+      counts[session.status] += 1;
+    }
+    return counts;
+  }, [gradeScopedSessions]);
+
   const filteredSessions = useMemo(() => {
-    return sessions.filter((session) => {
-      const matchesGrade = !filterGrade || session.gradeId === filterGrade;
-      const query = searchQuery.trim().toLowerCase();
+    const query = searchQuery.trim().toLowerCase();
+    return gradeScopedSessions.filter((session) => {
+      const matchesStatus =
+        statusFilter === "all" || session.status === statusFilter;
       const matchesSearch =
         !query ||
         session.title.toLowerCase().includes(query) ||
-        session.description?.toLowerCase().includes(query);
+        session.description?.toLowerCase().includes(query) ||
+        session.slug?.toLowerCase().includes(query) ||
+        session.grade.name.toLowerCase().includes(query);
 
-      return matchesGrade && matchesSearch;
+      return matchesStatus && matchesSearch;
     });
-  }, [sessions, filterGrade, searchQuery]);
+  }, [gradeScopedSessions, statusFilter, searchQuery]);
 
   const filteredCodes = useMemo(() => {
+    const query = codeSearch.trim().toLowerCase();
     return codes.filter((code) => {
-      if (codeFilter === "redeemed") return code.isRedeemed;
-      if (codeFilter === "unused") return !code.isRedeemed;
+      if (codeFilter === "redeemed" && !code.isRedeemed) return false;
+      if (codeFilter === "unused" && code.isRedeemed) return false;
+      if (query && !code.code.toLowerCase().includes(query)) return false;
       return true;
     });
-  }, [codes, codeFilter]);
+  }, [codes, codeFilter, codeSearch]);
+
+  const closeSessionStudio = useCallback(() => {
+    codesAbortRef.current?.abort();
+    codesAbortRef.current = null;
+    setSelectedSession(null);
+    setCodes([]);
+    setCodeAnalytics(null);
+    setSelectedCodes([]);
+    setCodeFilter("all");
+    setCodeSearch("");
+    setShowDeleteCodesConfirm(false);
+    setIsCodesLoading(false);
+  }, []);
+
+  const selectGrade = useCallback(
+    (gradeId: string) => {
+      setFilterGrade(gradeId);
+      closeSessionStudio();
+    },
+    [closeSessionStudio],
+  );
 
   const resetForm = () => {
     setFormData(emptyForm);
@@ -198,7 +286,11 @@ export function useSessions() {
   };
 
   const openCreateForm = () => {
-    resetForm();
+    setEditingSession(null);
+    setFormData({
+      ...emptyForm,
+      gradeId: filterGrade || "",
+    });
     setShowForm(true);
   };
 
@@ -206,7 +298,7 @@ export function useSessions() {
     setEditingSession(session);
     setFormData({
       title: session.title,
-      slug: session.slug === "SESSION" ? "" : (session.slug || ""),
+      slug: session.slug === "SESSION" ? "" : session.slug || "",
       description: session.description || "",
       sessionLink: session.sessionLink || "",
       whatsappLink: session.whatsappLink || "",
@@ -219,6 +311,7 @@ export function useSessions() {
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (isSubmitting) return;
 
     if (!formData.title.trim()) {
       showToast.error("عنوان الحصة مطلوب");
@@ -263,6 +356,7 @@ export function useSessions() {
       sessionDateTime: utcDateTime.toISOString(),
     };
 
+    setIsSubmitting(true);
     try {
       const response = await fetch(
         editingSession ? `/api/sessions/${editingSession.id}` : "/api/sessions",
@@ -282,19 +376,28 @@ export function useSessions() {
       showToast.success(
         editingSession ? "تم تحديث الحصة بنجاح" : "تم إنشاء الحصة بنجاح",
       );
+
+      if (editingSession && selectedSession?.id === editingSession.id) {
+        setSelectedSession(data);
+      }
+
       setShowForm(false);
       resetForm();
-      fetchInitialData();
+      void fetchInitialData();
     } catch (error) {
       showToast.error(getErrorMessage(error, "حدث خطأ أثناء حفظ الحصة"));
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   const handleDelete = async () => {
-    if (!deleteConfirm) return;
+    if (!deleteConfirm || isDeletingSession) return;
 
+    const targetId = deleteConfirm.id;
+    setIsDeletingSession(true);
     try {
-      const response = await fetch(`/api/sessions/${deleteConfirm}`, {
+      const response = await fetch(`/api/sessions/${targetId}`, {
         method: "DELETE",
       });
 
@@ -302,38 +405,54 @@ export function useSessions() {
 
       showToast.success("تم حذف الحصة بنجاح");
       setDeleteConfirm(null);
-      if (selectedSession?.id === deleteConfirm) {
-        setSelectedSession(null);
-        setCodes([]);
+      if (selectedSession?.id === targetId) {
+        closeSessionStudio();
       }
-      fetchInitialData();
+      void fetchInitialData();
     } catch {
       showToast.error("حدث خطأ أثناء حذف الحصة");
+    } finally {
+      setIsDeletingSession(false);
     }
   };
 
-  const loadCodes = async (session: LiveSession) => {
+  const loadCodes = useCallback(async (session: LiveSession) => {
+    codesAbortRef.current?.abort();
+    const controller = new AbortController();
+    codesAbortRef.current = controller;
+
     setSelectedSession(session);
+    setCodeAnalytics(session.analytics);
+    setCodes([]);
     setIsCodesLoading(true);
     setSelectedCodes([]);
     setCodeFilter("all");
+    setCodeSearch("");
 
     try {
-      const response = await fetch(`/api/sessions/${session.id}/codes`);
+      const response = await fetch(`/api/sessions/${session.id}/codes`, {
+        signal: controller.signal,
+      });
       const data = await response.json();
 
       if (!response.ok) {
         throw new Error(data.error || "حدث خطأ أثناء جلب الأكواد");
       }
 
-      setCodes(data.codes);
-      setCodeAnalytics(data.analytics);
+      if (controller.signal.aborted) return;
+      setCodes(Array.isArray(data.codes) ? data.codes : []);
+      setCodeAnalytics(data.analytics ?? session.analytics);
     } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        return;
+      }
       showToast.error(getErrorMessage(error, "حدث خطأ أثناء جلب الأكواد"));
     } finally {
-      setIsCodesLoading(false);
+      if (!controller.signal.aborted) {
+        setIsCodesLoading(false);
+      }
     }
-  };
+  }, []);
 
   const toggleSelectCode = (id: string) => {
     setSelectedCodes((prev) =>
@@ -343,7 +462,9 @@ export function useSessions() {
 
   const toggleSelectAllCodes = () => {
     const filteredIds = filteredCodes.map((item) => item.id);
-    const allSelected = filteredIds.every((id) => selectedCodes.includes(id));
+    const allSelected =
+      filteredIds.length > 0 &&
+      filteredIds.every((id) => selectedCodes.includes(id));
 
     if (allSelected) {
       setSelectedCodes((prev) => prev.filter((id) => !filteredIds.includes(id)));
@@ -352,9 +473,15 @@ export function useSessions() {
     }
   };
 
-  const deleteSelectedCodes = async () => {
+  const requestDeleteSelectedCodes = () => {
     if (selectedCodes.length === 0 || !selectedSession) return;
-    if (!window.confirm(`هل أنت متأكد من حذف ${selectedCodes.length} كود؟`)) return;
+    setShowDeleteCodesConfirm(true);
+  };
+
+  const confirmDeleteSelectedCodes = async () => {
+    if (selectedCodes.length === 0 || !selectedSession || isDeletingCodes) {
+      return;
+    }
 
     setIsDeletingCodes(true);
     try {
@@ -372,8 +499,9 @@ export function useSessions() {
       setCodes(data.codes);
       setCodeAnalytics(data.analytics);
       setSelectedCodes([]);
+      setShowDeleteCodesConfirm(false);
       showToast.success("تم حذف الأكواد المحددة بنجاح");
-      fetchInitialData();
+      void fetchInitialData();
     } catch (error) {
       showToast.error(getErrorMessage(error, "حدث خطأ أثناء حذف الأكواد"));
     } finally {
@@ -387,12 +515,18 @@ export function useSessions() {
       return;
     }
 
+    const safeCount = Math.min(500, Math.max(1, Math.floor(Number(count) || 0)));
+    if (safeCount < 1) {
+      showToast.error("أدخل عدد أكواد صحيح بين 1 و 500");
+      return;
+    }
+
     setIsGenerating(true);
     try {
       const response = await fetch(`/api/sessions/${selectedSession.id}/codes`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ count }),
+        body: JSON.stringify({ count: safeCount }),
       });
       const data = await response.json();
 
@@ -402,8 +536,8 @@ export function useSessions() {
 
       setCodes(data.codes);
       setCodeAnalytics(data.analytics);
-      showToast.success(`تم إنشاء ${count} كود بنجاح`);
-      fetchInitialData();
+      showToast.success(`تم إنشاء ${safeCount} كود بنجاح`);
+      void fetchInitialData();
     } catch (error) {
       showToast.error(getErrorMessage(error, "حدث خطأ أثناء إنشاء الأكواد"));
     } finally {
@@ -502,20 +636,31 @@ export function useSessions() {
     showForm,
     setShowForm,
     isLoading,
+    isSubmitting,
     isCodesLoading,
     isGenerating,
     filterGrade,
     setFilterGrade,
+    selectGrade,
+    statusFilter,
+    setStatusFilter,
+    statusCounts,
+    getGradeCount,
     searchQuery,
     setSearchQuery,
     customCodeCount,
     setCustomCodeCount,
     deleteConfirm,
     setDeleteConfirm,
+    isDeletingSession,
     codeFilter,
     setCodeFilter,
+    codeSearch,
+    setCodeSearch,
     selectedCodes,
     setSelectedCodes,
+    showDeleteCodesConfirm,
+    setShowDeleteCodesConfirm,
     isDeletingCodes,
     isExportingExcel,
     isPrinting,
@@ -523,6 +668,7 @@ export function useSessions() {
     isExportingAttendance,
     filteredSessions,
     filteredCodes,
+    closeSessionStudio,
     openCreateForm,
     openEditForm,
     handleSubmit,
@@ -530,7 +676,8 @@ export function useSessions() {
     loadCodes,
     toggleSelectCode,
     toggleSelectAllCodes,
-    deleteSelectedCodes,
+    requestDeleteSelectedCodes,
+    confirmDeleteSelectedCodes,
     generateCodes,
     exportExcel,
     exportAttendanceSheet,
