@@ -34,20 +34,19 @@ async function handleMcpRequest(request: Request): Promise<Response> {
   const auth = await verifyMcpBearerToken(request, origin);
 
   if (!auth.ok) {
+    const isMissing = auth.error === "missing_token";
     return NextResponse.json(
       {
-        error: auth.error,
+        error: isMissing ? "unauthorized" : auth.error,
         error_description: auth.description,
       },
       {
         status: 401,
         headers: {
           ...buildOAuthCorsHeaders(ALLOWED_METHODS),
-          "WWW-Authenticate": buildWwwAuthenticateHeader(
-            origin,
-            auth.error,
-            auth.description,
-          ),
+          "WWW-Authenticate": isMissing
+            ? buildWwwAuthenticateHeader(origin)
+            : buildWwwAuthenticateHeader(origin, auth.error, auth.description),
           "Cache-Control": "private, no-store",
         },
       },

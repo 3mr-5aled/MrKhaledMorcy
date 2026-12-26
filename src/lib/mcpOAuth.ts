@@ -226,7 +226,7 @@ export function getAllowedRedirectHosts(extraHosts?: string[]): Set<string> {
 
 export function isAllowedRedirectUri(
   rawUri: string,
-  options?: { allowAnyHttps?: boolean; extraHosts?: string[] },
+  options?: { allowAnyHttps?: boolean; extraHosts?: string[]; allowWildcardSuffix?: boolean },
 ):
   | { ok: true; normalized: string; host: string }
   | { ok: false; reason: string } {
@@ -234,9 +234,19 @@ export function isAllowedRedirectUri(
     return { ok: false, reason: "Redirect URI is empty or exceeds 2048 characters" };
   }
 
+  const hasWildcardSuffix = rawUri.endsWith("/*");
+  if (hasWildcardSuffix && !options?.allowWildcardSuffix) {
+    return {
+      ok: false,
+      reason: "Wildcard redirect URIs are only allowed for admin-registered manual OAuth clients",
+    };
+  }
+
+  const candidateToParse = hasWildcardSuffix ? rawUri.slice(0, -1) : rawUri;
+
   let parsed: URL;
   try {
-    parsed = new URL(rawUri);
+    parsed = new URL(candidateToParse);
   } catch {
     return { ok: false, reason: `Invalid URL: ${rawUri}` };
   }
@@ -247,6 +257,13 @@ export function isAllowedRedirectUri(
 
   if (parsed.username || parsed.password) {
     return { ok: false, reason: "Redirect URI must not include credentials" };
+  }
+
+  if (hasWildcardSuffix && (parsed.search || parsed.protocol !== "https:")) {
+    return {
+      ok: false,
+      reason: "Wildcard redirect URIs must use https:// and have no query string",
+    };
   }
 
   const host = parsed.hostname.toLowerCase();
@@ -268,8 +285,10 @@ export function isAllowedRedirectUri(
     };
   }
 
+  const normalized = hasWildcardSuffix ? `${parsed.toString()}*` : parsed.toString();
+
   if (options?.allowAnyHttps) {
-    return { ok: true, normalized: parsed.toString(), host };
+    return { ok: true, normalized, host };
   }
 
   const allowedHosts = getAllowedRedirectHosts(options?.extraHosts);
@@ -280,12 +299,17 @@ export function isAllowedRedirectUri(
     };
   }
 
-  return { ok: true, normalized: parsed.toString(), host };
+  return { ok: true, normalized, host };
 }
 
 export function validateRedirectUris(
   rawUris: unknown,
-  options?: { allowAnyHttps?: boolean; extraHosts?: string[]; maxCount?: number },
+  options?: {
+    allowAnyHttps?: boolean;
+    extraHosts?: string[];
+    maxCount?: number;
+    allowWildcardSuffix?: boolean;
+  },
 ): { ok: true; uris: string[] } | { ok: false; reason: string } {
   if (!Array.isArray(rawUris) || rawUris.length === 0) {
     return { ok: false, reason: "At least one redirect_uri is required" };
@@ -317,6 +341,57 @@ export function validateRedirectUris(
   }
 
   return { ok: true, uris: normalized };
+}
+
+/**
+ * Matches an incoming authorize `redirect_uri` against a client's registered URIs.
+ * Supports exact matches and, for manual OAuth clients, safe path-prefix wildcards
+ * ending with `/*` (required for Gemini's per-connection `/r/user_bound_custom-mcp-<id>` URIs).
+ */
+export function matchesRegisteredRedirectUri(
+  registeredUris: string[],
+  incomingUri: string,
+  options?: { allowWildcard?: boolean },
+): boolean {
+  if (!incomingUri || incomingUri.length > 2048) return false;
+  if (registeredUris.includes(incomingUri)) return true;
+
+  let incoming: URL;
+  try {
+    incoming = new URL(incomingUri);
+  } catch {
+    return false;
+  }
+  if (
+    incoming.hash ||
+    incoming.username ||
+    incoming.password ||
+    incoming.pathname.includes("..")
+  ) {
+    return false;
+  }
+
+  if (!options?.allowWildcard) return false;
+
+  for (const registered of registeredUris) {
+    if (!registered.endsWith("/*")) continue;
+    try {
+      const prefix = new URL(registered.slice(0, -1));
+      if (
+        prefix.protocol === "https:" &&
+        incoming.protocol === "https:" &&
+        incoming.origin === prefix.origin &&
+        incoming.pathname.startsWith(prefix.pathname) &&
+        incoming.pathname.length > prefix.pathname.length
+      ) {
+        return true;
+      }
+    } catch {
+      continue;
+    }
+  }
+
+  return false;
 }
 
 export function normalizeResourceUri(value: string | null | undefined): string | null {
@@ -595,6 +670,7 @@ export async function createManualOAuthClient(input: {
 > {
   const redirectCheck = validateRedirectUris(input.redirectUris, {
     allowAnyHttps: true,
+    allowWildcardSuffix: true,
   });
   if (!redirectCheck.ok) {
     return { ok: false, reason: redirectCheck.reason };
@@ -721,7 +797,12 @@ export async function validateAuthorizeRequestParams(
     };
   }
 
-  if (!redirectUri || !client.redirectUris.includes(redirectUri)) {
+  if (
+    !redirectUri ||
+    !matchesRegisteredRedirectUri(client.redirectUris, redirectUri, {
+      allowWildcard: !client.isDynamic,
+    })
+  ) {
     return {
       ok: false,
       error: "رابط إعادة التوجيه (redirect_uri) غير مسجل لهذا التطبيق.",
@@ -1160,13 +1241,13 @@ export async function verifyMcpBearerToken(
   originOverride?: string,
 ): Promise<
   | { ok: true; actor: McpActor }
-  | { ok: false; error: "invalid_token"; description: string }
+  | { ok: false; error: "missing_token" | "invalid_token"; description: string }
 > {
   const authHeader = request.headers.get("authorization");
   if (!authHeader || !authHeader.toLowerCase().startsWith("bearer ")) {
     return {
       ok: false,
-      error: "invalid_token",
+      error: "missing_token",
       description: "Missing Bearer access token",
     };
   }

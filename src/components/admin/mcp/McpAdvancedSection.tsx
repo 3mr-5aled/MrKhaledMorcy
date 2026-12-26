@@ -33,7 +33,9 @@ interface McpAdvancedSectionProps {
 }
 
 const DEFAULT_GEMINI_REDIRECTS = [
-  "https://oauth-redirect.googleusercontent.com/r/user_bound_custom_mcp",
+  "https://oauth-redirect.googleusercontent.com/r/*",
+  "https://oauth-redirect-sandbox.googleusercontent.com/r/*",
+  "https://oauth-redirect.googleusercontent.com/a/*",
   "https://vertexaisearch.cloud.google.com/oauth-redirect",
 ].join("\n");
 

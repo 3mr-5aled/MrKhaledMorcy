@@ -9,6 +9,7 @@ import {
   hashOpaqueSecret,
   isAllowedRedirectUri,
   isValidResourceForServer,
+  matchesRegisteredRedirectUri,
   MCP_SCOPE,
   parseClientCredentials,
   registerDynamicOAuthClient,
@@ -129,6 +130,53 @@ describe("mcpOAuth (Self-Hosted OAuth 2.1)", () => {
         (_, i) => `https://oauth-redirect.googleusercontent.com/r/${i}`,
       );
       expect(validateRedirectUris(tooMany).ok).toBe(false);
+    });
+
+    it("supports safe path-prefix wildcards for manual OAuth clients while blocking wildcards in DCR", () => {
+      // DCR must reject wildcards
+      expect(
+        isAllowedRedirectUri("https://oauth-redirect.googleusercontent.com/r/*", {
+          allowAnyHttps: false,
+          allowWildcardSuffix: false,
+        }).ok,
+      ).toBe(false);
+
+      // Manual clients accept https://.../* wildcards
+      const manual = validateRedirectUris(
+        ["https://oauth-redirect.googleusercontent.com/r/*"],
+        { allowAnyHttps: true, allowWildcardSuffix: true },
+      );
+      expect(manual.ok).toBe(true);
+
+      const registered = ["https://oauth-redirect.googleusercontent.com/r/*"];
+      expect(
+        matchesRegisteredRedirectUri(
+          registered,
+          "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-201d033cd72b975254c0d9be",
+          { allowWildcard: true },
+        ),
+      ).toBe(true);
+      expect(
+        matchesRegisteredRedirectUri(
+          registered,
+          "https://oauth-redirect.googleusercontent.com/r/user_bound_custom-mcp-201d033cd72b975254c0d9be",
+          { allowWildcard: false },
+        ),
+      ).toBe(false);
+      expect(
+        matchesRegisteredRedirectUri(
+          registered,
+          "https://evil.example.com/r/user_bound_custom-mcp-123",
+          { allowWildcard: true },
+        ),
+      ).toBe(false);
+      expect(
+        matchesRegisteredRedirectUri(
+          registered,
+          "https://oauth-redirect.googleusercontent.com/r/../other",
+          { allowWildcard: true },
+        ),
+      ).toBe(false);
     });
   });
 

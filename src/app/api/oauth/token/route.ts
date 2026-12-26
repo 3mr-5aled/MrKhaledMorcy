@@ -10,7 +10,7 @@ import { NextResponse } from "next/server";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const MAX_TOKEN_BODY_BYTES = 8_192;
+const MAX_TOKEN_BODY_BYTES = 16_384;
 
 async function parseTokenBody(
   request: Request,

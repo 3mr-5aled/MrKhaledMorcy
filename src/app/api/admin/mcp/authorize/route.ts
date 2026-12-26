@@ -4,7 +4,6 @@ import {
   apiSuccess,
   apiValidationError,
   readBoundedJson,
-  REQUEST_BODY_LIMITS,
   withAdminGuard,
 } from "@/lib/apiResponse";
 import {
@@ -23,17 +22,14 @@ const authorizeDecisionSchema = z.object({
   responseType: z.string().min(1).max(32),
   codeChallenge: z.string().min(43).max(128),
   codeChallengeMethod: z.string().default("S256"),
-  state: z.string().max(1024).optional().nullable(),
+  state: z.string().max(4096).optional().nullable(),
   resource: z.string().max(2048).optional().nullable(),
   scope: z.string().max(256).optional().nullable(),
 });
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {
-    const bodyResult = await readBoundedJson(
-      request,
-      REQUEST_BODY_LIMITS.smallPublic,
-    );
+    const bodyResult = await readBoundedJson(request, 16_384);
     if (!bodyResult.ok) return bodyResult.response;
 
     const parsed = authorizeDecisionSchema.safeParse(bodyResult.data);
