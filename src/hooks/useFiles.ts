@@ -1,5 +1,6 @@
 "use client";
 
+import { formatEgyptDate } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { useCallback, useEffect, useState } from "react";
 
@@ -76,13 +77,7 @@ export function formatFileBytes(bytes: number): string {
 }
 
 export function formatFileDate(date: string): string {
-  return new Date(date).toLocaleDateString("ar-EG", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  return formatEgyptDate(date, "d MMM yyyy، hh:mm a");
 }
 
 export function useFiles() {

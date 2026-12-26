@@ -150,11 +150,11 @@ export default function ParticipantDetailModal({
           : prev,
       );
       setAttemptToDelete(null);
-      showToast.success("تم حذف الرد بنجاح");
+      showToast.success("تم حذف المحاولة بنجاح");
       onMutated();
     } catch (err) {
       showToast.error(
-        err instanceof Error ? err.message : "حدث خطأ أثناء حذف الرد",
+        err instanceof Error ? err.message : "حدث خطأ أثناء حذف المحاولة",
       );
     } finally {
       setIsDeletingAttempt(false);
@@ -391,7 +391,7 @@ export default function ParticipantDetailModal({
                           type="button"
                           onClick={() => setAttemptToDelete(att)}
                           className="p-2 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white transition-colors"
-                          title="حذف هذا الرد"
+                          title="حذف هذه المحاولة"
                           aria-label={`حذف محاولة ${att.quiz.title}`}
                         >
                           <Trash2 className="w-4 h-4" />
@@ -409,7 +409,7 @@ export default function ParticipantDetailModal({
       {/* Confirmation: Delete Single Attempt */}
       {attemptToDelete && data && (
         <ConfirmDeleteDialog
-          title="حذف ردّ الطالب؟"
+          title="حذف محاولة الطالب؟"
           description="سيتم حذف هذه المحاولة وإجاباتها نهائياً ولا يمكن التراجع، وسيُعاد حساب متوسط الطالب تلقائياً."
           details={[
             { label: "الطالب", value: data.name },
@@ -422,7 +422,7 @@ export default function ParticipantDetailModal({
                   : `${formatScoreValue(attemptToDelete.totalScore)} / ${formatScoreValue(attemptToDelete.maxScore)}`,
             },
           ]}
-          confirmLabel="احذف الرد"
+          confirmLabel="احذف المحاولة"
           isDeleting={isDeletingAttempt}
           onConfirm={handleConfirmDeleteAttempt}
           onCancel={() => setAttemptToDelete(null)}

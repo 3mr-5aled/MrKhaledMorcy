@@ -14,6 +14,7 @@ export type EntityType =
   | "answer"
   | "quiz"
   | "quiz_attempt"
+  | "quiz_participant"
   | "session"
   | "student"
   | "file";
@@ -82,8 +83,9 @@ export function getActivityMessage(
     answer: "الإجابة",
     quiz: "الاختبار",
     quiz_attempt: "محاولة اختبار",
+    quiz_participant: "ملف طالب الاختبار",
     session: "الحصة المباشرة",
-    student: "الطالب",
+    student: "طالب لوحة المتصدرين",
     file: "الملف",
   };
 

@@ -59,7 +59,7 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
 
     await logActivity({
       action: "DELETE",
-      entityType: "student",
+      entityType: "quiz_participant",
       entityId: id,
       entityName: `${participant.name} (${participant.phone})`,
       userId: session.user.id,
