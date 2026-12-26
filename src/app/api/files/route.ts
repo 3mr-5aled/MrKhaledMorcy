@@ -26,6 +26,8 @@ const ALLOWED_SORT_FIELDS = new Set<"size" | "createdAt" | "updatedAt">([
   "updatedAt",
 ]);
 
+const DELETE_CONCURRENCY = 5;
+
 const bulkDeleteSchema = z.object({
   fileIds: z
     .array(z.string().min(1).max(64))
@@ -59,13 +61,13 @@ function parsePositiveInt(
 }
 
 /**
- * GET /api/files - List and search files
+ * GET /api/files - List and search files with lean version counts & folder stats
  */
 export const GET = withAdminGuard(
   async (request) => {
     const { searchParams } = new URL(request.url);
     const page = parsePositiveInt(searchParams.get("page"), 1, 1, 10_000);
-    const limit = parsePositiveInt(searchParams.get("limit"), 50, 1, 100);
+    const limit = parsePositiveInt(searchParams.get("limit"), 24, 1, 100);
     const rawType = searchParams.get("type");
     const rawUsedIn = searchParams.get("usedIn");
     const isOrphaned = searchParams.get("isOrphaned");
@@ -105,7 +107,14 @@ export const GET = withAdminGuard(
       ];
     }
 
-    const [total, files, stats, orphanedStats] = await Promise.all([
+    const [
+      total,
+      rawFiles,
+      stats,
+      orphanedStats,
+      usageGroups,
+      inactiveCount,
+    ] = await Promise.all([
       db.file.count({ where }),
       db.file.findMany({
         where,
@@ -113,9 +122,8 @@ export const GET = withAdminGuard(
           uploader: {
             select: { id: true, name: true, email: true },
           },
-          versions: {
-            select: { id: true, versionNumber: true, createdAt: true },
-            orderBy: { versionNumber: "desc" },
+          _count: {
+            select: { versions: true },
           },
         },
         orderBy: { [sortBy]: sortOrder },
@@ -132,7 +140,30 @@ export const GET = withAdminGuard(
         _sum: { size: true },
         _count: true,
       }),
+      db.file.groupBy({
+        by: ["usedIn"],
+        where: { isActive: true },
+        _count: true,
+      }),
+      db.file.count({
+        where: { isActive: false },
+      }),
     ]);
+
+    const byUsage: Record<FileUsage, number> = {
+      ANSWER: 0,
+      STUDENT: 0,
+      QUIZ: 0,
+      OTHER: 0,
+    };
+    for (const group of usageGroups) {
+      byUsage[group.usedIn] = group._count;
+    }
+
+    const files = rawFiles.map(({ _count, ...rest }) => ({
+      ...rest,
+      versionsCount: _count.versions,
+    }));
 
     return apiSuccess(
       {
@@ -148,6 +179,8 @@ export const GET = withAdminGuard(
           totalSize: stats._sum?.size || 0,
           orphanedFiles: orphanedStats._count || 0,
           orphanedSize: orphanedStats._sum?.size || 0,
+          inactiveFiles: inactiveCount,
+          byUsage,
         },
       },
       200,
@@ -158,7 +191,7 @@ export const GET = withAdminGuard(
 );
 
 /**
- * DELETE /api/files - Delete single or multiple files
+ * DELETE /api/files - Delete single or multiple files in bounded parallel batches
  */
 export const DELETE = withAdminGuard(
   async (request, _ctx, session) => {
@@ -178,31 +211,54 @@ export const DELETE = withAdminGuard(
     const { fileIds, reason } = parsed.data;
     const uniqueFileIds = Array.from(new Set(fileIds));
 
+    // Fetch all target file records in a single DB query instead of N roundtrips
+    const existingFiles = await db.file.findMany({
+      where: { id: { in: uniqueFileIds } },
+      select: { id: true, path: true },
+    });
+    const fileById = new Map(existingFiles.map((f) => [f.id, f]));
+
     const results = {
       success: [] as string[],
       failed: [] as { fileId: string; error: string }[],
     };
 
+    const existingTargets: Array<{ id: string; path: string }> = [];
     for (const fileId of uniqueFileIds) {
-      try {
-        const file = await db.file.findUnique({
-          where: { id: fileId },
+      const found = fileById.get(fileId);
+      if (!found) {
+        results.failed.push({
+          fileId,
+          error: "الملف غير موجود في قاعدة البيانات",
         });
+      } else {
+        existingTargets.push(found);
+      }
+    }
 
-        if (!file) {
-          results.failed.push({
-            fileId,
-            error: "الملف غير موجود في قاعدة البيانات",
-          });
-          continue;
-        }
+    // Process storage & DB deletions in bounded parallel batches
+    for (let i = 0; i < existingTargets.length; i += DELETE_CONCURRENCY) {
+      const batch = existingTargets.slice(i, i + DELETE_CONCURRENCY);
+      const batchResults = await Promise.all(
+        batch.map(async (file) => {
+          try {
+            const deleteResult = await deleteMediaAsset(file.path, {
+              fileId: file.id,
+              userId: session.user.id,
+              changeReason: reason || "Bulk delete from file manager",
+            });
+            return { fileId: file.id, deleteResult };
+          } catch (error) {
+            console.error(`Failed to delete file ${file.id}:`, error);
+            return {
+              fileId: file.id,
+              deleteResult: { ok: false as const, error: "تعذر حذف الملف" },
+            };
+          }
+        }),
+      );
 
-        const deleteResult = await deleteMediaAsset(file.path, {
-          fileId: file.id,
-          userId: session.user.id,
-          changeReason: reason || "Bulk delete from file manager",
-        });
-
+      for (const { fileId, deleteResult } of batchResults) {
         if (deleteResult.ok) {
           results.success.push(fileId);
         } else {
@@ -211,12 +267,6 @@ export const DELETE = withAdminGuard(
             error: deleteResult.error,
           });
         }
-      } catch (error) {
-        console.error(`Failed to delete file ${fileId}:`, error);
-        results.failed.push({
-          fileId,
-          error: "تعذر حذف الملف",
-        });
       }
     }
 

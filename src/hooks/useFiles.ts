@@ -1,5 +1,16 @@
+"use client";
+
+import showToast from "@/lib/toast";
 import { useCallback, useEffect, useState } from "react";
-import { toast } from "react-hot-toast";
+
+export type FileFolder =
+  | "ALL"
+  | "ANSWER"
+  | "QUIZ"
+  | "STUDENT"
+  | "OTHER"
+  | "ORPHANED"
+  | "INACTIVE";
 
 export interface FileRecord {
   id: string;
@@ -16,11 +27,7 @@ export interface FileRecord {
   isActive: boolean;
   createdAt: string;
   updatedAt: string;
-  versions: Array<{
-    id: string;
-    versionNumber: number;
-    createdAt: string;
-  }>;
+  versionsCount: number;
 }
 
 export interface FileStats {
@@ -28,6 +35,13 @@ export interface FileStats {
   totalSize: number;
   orphanedFiles: number;
   orphanedSize: number;
+  inactiveFiles: number;
+  byUsage: {
+    ANSWER: number;
+    STUDENT: number;
+    QUIZ: number;
+    OTHER: number;
+  };
 }
 
 export interface FileResponse {
@@ -41,132 +55,124 @@ export interface FileResponse {
   stats: FileStats;
 }
 
+const DEFAULT_STATS: FileStats = {
+  totalFiles: 0,
+  totalSize: 0,
+  orphanedFiles: 0,
+  orphanedSize: 0,
+  inactiveFiles: 0,
+  byUsage: { ANSWER: 0, STUDENT: 0, QUIZ: 0, OTHER: 0 },
+};
+
+export function formatFileBytes(bytes: number): string {
+  if (!bytes || bytes <= 0) return "0 B";
+  const k = 1024;
+  const sizes = ["B", "KB", "MB", "GB"];
+  const i = Math.min(
+    sizes.length - 1,
+    Math.floor(Math.log(bytes) / Math.log(k)),
+  );
+  return `${Math.round((bytes / Math.pow(k, i)) * 100) / 100} ${sizes[i]}`;
+}
+
+export function formatFileDate(date: string): string {
+  return new Date(date).toLocaleDateString("ar-EG", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function useFiles() {
   const [files, setFiles] = useState<FileRecord[]>([]);
-  const [stats, setStats] = useState<FileStats>({
-    totalFiles: 0,
-    totalSize: 0,
-    orphanedFiles: 0,
-    orphanedSize: 0,
-  });
+  const [stats, setStats] = useState<FileStats>(DEFAULT_STATS);
   const [pagination, setPaginationState] = useState({
     page: 1,
-    limit: 50,
+    limit: 24,
     total: 0,
     totalPages: 0,
   });
+  // Separate initial skeleton load from background refetches (prevents search flicker)
   const [loading, setLoading] = useState(true);
+  const [isRefreshing, setIsRefreshing] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
+
   const [selectedFiles, setSelectedFiles] = useState<Set<string>>(new Set());
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [deleteTargetIds, setDeleteTargetIds] = useState<string[] | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [scanning, setScanning] = useState(false);
 
   // Filters
+  const [activeFolder, setActiveFolderState] = useState<FileFolder>("ALL");
   const [filterType, setFilterTypeState] = useState("");
-  const [filterUsedIn, setFilterUsedInState] = useState("");
-  const [filterOrphaned, setFilterOrphanedState] = useState("");
-  const [filterActive, setFilterActiveState] = useState("true");
   const [searchQuery, setSearchQueryState] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [sortBy, setSortByState] = useState("createdAt");
-  const [sortOrder, setSortOrderState] = useState("desc");
+  const [sortKey, setSortKeyState] = useState<
+    "createdAt:desc" | "createdAt:asc" | "size:desc" | "size:asc"
+  >("createdAt:desc");
 
   // View mode
   const [viewMode, setViewMode] = useState<"grid" | "list">("list");
 
-  // Version modal
+  // Modals
+  const [previewFile, setPreviewFile] = useState<FileRecord | null>(null);
   const [selectedFileForVersions, setSelectedFileForVersions] =
     useState<FileRecord | null>(null);
-  const [showVersionsModal, setShowVersionsModal] = useState(false);
 
-  // Debounce search input to prevent per-keystroke API storms
+  // Debounce search cleanly without wiping existing list on every keystroke
   useEffect(() => {
     const timer = setTimeout(() => {
       setDebouncedSearch(searchQuery);
+      setPaginationState((prev) =>
+        prev.page === 1 ? prev : { ...prev, page: 1 },
+      );
     }, 250);
     return () => clearTimeout(timer);
   }, [searchQuery]);
 
-  const resetPageAndSelection = useCallback(() => {
+  const setActiveFolder = useCallback((folder: FileFolder) => {
+    setActiveFolderState(folder);
     setSelectedFiles(new Set());
-    setLoading(true);
-    setPaginationState((prev) => (prev.page === 1 ? prev : { ...prev, page: 1 }));
+    setPaginationState((prev) =>
+      prev.page === 1 ? prev : { ...prev, page: 1 },
+    );
   }, []);
 
-  const setFilterType = useCallback(
-    (value: string) => {
-      setFilterTypeState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
+  const setFilterType = useCallback((value: string) => {
+    setFilterTypeState(value);
+    setSelectedFiles(new Set());
+    setPaginationState((prev) =>
+      prev.page === 1 ? prev : { ...prev, page: 1 },
+    );
+  }, []);
 
-  const setFilterUsedIn = useCallback(
-    (value: string) => {
-      setFilterUsedInState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
-
-  const setFilterOrphaned = useCallback(
-    (value: string) => {
-      setFilterOrphanedState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
-
-  const setFilterActive = useCallback(
-    (value: string) => {
-      setFilterActiveState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
-
-  const setSearchQuery = useCallback(
-    (value: string) => {
-      setSearchQueryState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
-
-  const setSortBy = useCallback(
-    (value: string) => {
-      setSortByState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
-
-  const setSortOrder = useCallback(
-    (value: string) => {
-      setSortOrderState(value);
-      resetPageAndSelection();
-    },
-    [resetPageAndSelection],
-  );
-
-  const setPagination = useCallback(
-    (next: { page: number; limit: number; total: number; totalPages: number }) => {
-      setSelectedFiles(new Set());
-      setLoading(true);
-      setPaginationState(next);
+  const setSortKey = useCallback(
+    (value: "createdAt:desc" | "createdAt:asc" | "size:desc" | "size:asc") => {
+      setSortKeyState(value);
+      setPaginationState((prev) =>
+        prev.page === 1 ? prev : { ...prev, page: 1 },
+      );
     },
     [],
   );
 
+  const setPage = useCallback((page: number) => {
+    setSelectedFiles(new Set());
+    setPaginationState((prev) => ({ ...prev, page }));
+  }, []);
+
   const fetchFiles = useCallback(() => {
-    setLoading(true);
     setRefreshTick((t) => t + 1);
   }, []);
 
   useEffect(() => {
     const controller = new AbortController();
+    const [sortBy, sortOrder] = sortKey.split(":") as [string, string];
+
     void (async () => {
+      setIsRefreshing(true);
       try {
         const params = new URLSearchParams({
           page: pagination.page.toString(),
@@ -175,11 +181,21 @@ export function useFiles() {
           sortOrder,
         });
 
+        if (activeFolder === "INACTIVE") {
+          params.append("isActive", "false");
+        } else {
+          params.append("isActive", "true");
+          if (activeFolder === "ORPHANED") {
+            params.append("isOrphaned", "true");
+          } else if (activeFolder !== "ALL") {
+            params.append("usedIn", activeFolder);
+          }
+        }
+
         if (filterType) params.append("type", filterType);
-        if (filterUsedIn) params.append("usedIn", filterUsedIn);
-        if (filterOrphaned) params.append("isOrphaned", filterOrphaned);
-        if (filterActive) params.append("isActive", filterActive);
-        if (debouncedSearch) params.append("search", debouncedSearch);
+        if (debouncedSearch.trim()) {
+          params.append("search", debouncedSearch.trim());
+        }
 
         const res = await fetch(`/api/files?${params.toString()}`, {
           signal: controller.signal,
@@ -193,18 +209,14 @@ export function useFiles() {
         const visibleIds = new Set(nextFiles.map((f) => f.id));
 
         setFiles(nextFiles);
-        setStats(data.stats);
+        setStats(data.stats ?? DEFAULT_STATS);
         setPaginationState(data.pagination);
-        // Prune any off-page selections so bulk delete only ever targets visible files
         setSelectedFiles((prev) => {
           let changed = false;
           const next = new Set<string>();
           for (const id of prev) {
-            if (visibleIds.has(id)) {
-              next.add(id);
-            } else {
-              changed = true;
-            }
+            if (visibleIds.has(id)) next.add(id);
+            else changed = true;
           }
           return changed ? next : prev;
         });
@@ -213,10 +225,11 @@ export function useFiles() {
           return;
         }
         console.error("Error fetching files:", error);
-        toast.error("فشل تحميل الملفات");
+        showToast.error("فشل تحميل الملفات");
       } finally {
         if (!controller.signal.aborted) {
           setLoading(false);
+          setIsRefreshing(false);
         }
       }
     })();
@@ -225,13 +238,10 @@ export function useFiles() {
   }, [
     pagination.page,
     pagination.limit,
+    activeFolder,
     filterType,
-    filterUsedIn,
-    filterOrphaned,
-    filterActive,
     debouncedSearch,
-    sortBy,
-    sortOrder,
+    sortKey,
     refreshTick,
   ]);
 
@@ -247,33 +257,40 @@ export function useFiles() {
       if (!res.ok) throw new Error("Failed to scan");
 
       const data = await res.json();
-      toast.success(
+      showToast.success(
         `تم الفحص: ${data.results.newOrphans} ملف يتيم جديد، ${data.results.untrackedFiles} ملف غير مسجل`,
       );
       fetchFiles();
     } catch (error) {
       console.error("Error scanning:", error);
-      toast.error("فشل فحص الملفات");
+      showToast.error("فشل فحص الملفات");
     } finally {
       setScanning(false);
     }
   };
 
-  const getSelectedFilesInfo = () => {
-    return files.filter((f) => selectedFiles.has(f.id));
+  const openDeleteForSelected = () => {
+    const ids = files.filter((f) => selectedFiles.has(f.id)).map((f) => f.id);
+    if (ids.length > 0) setDeleteTargetIds(ids);
   };
 
-  const handleBulkDelete = async (reason: string) => {
-    const visibleSelected = getSelectedFilesInfo();
-    if (visibleSelected.length === 0) {
-      setShowDeleteModal(false);
+  const openDeleteForFile = (fileId: string) => {
+    setDeleteTargetIds([fileId]);
+  };
+
+  const deleteTargets = deleteTargetIds
+    ? files.filter((f) => deleteTargetIds.includes(f.id))
+    : [];
+
+  const handleConfirmDelete = async (reason: string) => {
+    if (deleteTargets.length === 0 || deleting) {
+      setDeleteTargetIds(null);
       return;
     }
 
     setDeleting(true);
     try {
-      // Only send IDs that are currently visible and reviewed in the confirmation modal
-      const fileIds = visibleSelected.map((f) => f.id);
+      const fileIds = deleteTargets.map((f) => f.id);
       const res = await fetch("/api/files", {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
@@ -283,29 +300,35 @@ export function useFiles() {
       if (!res.ok) throw new Error("Failed to delete");
 
       const data = await res.json();
-      toast.success(data.message);
-      setSelectedFiles(new Set());
-      setShowDeleteModal(false);
+      showToast.success(data.message);
+      setSelectedFiles((prev) => {
+        const next = new Set(prev);
+        for (const id of fileIds) next.delete(id);
+        return next;
+      });
+      if (previewFile && fileIds.includes(previewFile.id)) {
+        setPreviewFile(null);
+      }
+      setDeleteTargetIds(null);
       fetchFiles();
     } catch (error) {
       console.error("Error deleting files:", error);
-      toast.error("فشل حذف الملفات");
+      showToast.error("فشل حذف الملفات");
     } finally {
       setDeleting(false);
     }
   };
 
   const toggleFileSelection = (fileId: string) => {
-    const newSelection = new Set(selectedFiles);
-    if (newSelection.has(fileId)) {
-      newSelection.delete(fileId);
-    } else {
-      newSelection.add(fileId);
-    }
-    setSelectedFiles(newSelection);
+    setSelectedFiles((prev) => {
+      const next = new Set(prev);
+      if (next.has(fileId)) next.delete(fileId);
+      else next.add(fileId);
+      return next;
+    });
   };
 
-  const selectAll = () => {
+  const selectAllVisible = () => {
     const visibleSelectedCount = files.filter((f) =>
       selectedFiles.has(f.id),
     ).length;
@@ -316,43 +339,45 @@ export function useFiles() {
     }
   };
 
+  const clearSelection = () => setSelectedFiles(new Set());
+
+  const selectedFilesInfo = files.filter((f) => selectedFiles.has(f.id));
+
   return {
     files,
     stats,
     pagination,
-    setPagination,
+    setPage,
     loading,
+    isRefreshing,
     selectedFiles,
-    setSelectedFiles,
-    showDeleteModal,
-    setShowDeleteModal,
+    selectedFilesInfo,
+    deleteTargets,
+    showDeleteModal: deleteTargetIds !== null && deleteTargets.length > 0,
+    closeDeleteModal: () => setDeleteTargetIds(null),
+    openDeleteForSelected,
+    openDeleteForFile,
     deleting,
     scanning,
+    activeFolder,
+    setActiveFolder,
     filterType,
     setFilterType,
-    filterUsedIn,
-    setFilterUsedIn,
-    filterOrphaned,
-    setFilterOrphaned,
-    filterActive,
-    setFilterActive,
     searchQuery,
-    setSearchQuery,
-    sortBy,
-    setSortBy,
-    sortOrder,
-    setSortOrder,
+    setSearchQuery: setSearchQueryState,
+    sortKey,
+    setSortKey,
     viewMode,
     setViewMode,
+    previewFile,
+    setPreviewFile,
     selectedFileForVersions,
     setSelectedFileForVersions,
-    showVersionsModal,
-    setShowVersionsModal,
     fetchFiles,
     handleScanOrphans,
-    handleBulkDelete,
+    handleConfirmDelete,
     toggleFileSelection,
-    selectAll,
-    getSelectedFilesInfo,
+    selectAllVisible,
+    clearSelection,
   };
 }
