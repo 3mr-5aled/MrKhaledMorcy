@@ -86,6 +86,7 @@ model Lesson {
   answers   Answer[]
   quizzes   Quiz[]
 
+  @@index([unitId])
   @@map("lessons")
 }
 
@@ -115,6 +116,11 @@ model Answer {
   createdAt    DateTime      @default(now())
   updatedAt    DateTime      @updatedAt
 
+  @@index([lessonId])
+  @@index([unitId])
+  @@index([gradeId])
+  @@index([status, publishAt])
+  @@index([status, isVisible])
   @@map("answers")
 }
 
@@ -171,6 +177,11 @@ model Quiz {
   questions        QuizQuestion[]
   attempts         QuizAttempt[]
 
+  @@index([lessonId])
+  @@index([unitId])
+  @@index([gradeId])
+  @@index([status, publishAt])
+  @@index([status, isVisible])
   @@map("quizzes")
 }
 
@@ -278,6 +289,8 @@ model QuizAttempt {
   answers          AttemptAnswer[]
 
   @@index([quizId])
+  @@index([quizId, participantId])
+  @@index([quizId, gradingStatus])
   @@index([participantId])
   @@index([gradingStatus])
   @@index([submittedAt(sort: Desc)])

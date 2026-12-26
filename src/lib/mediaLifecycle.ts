@@ -967,8 +967,14 @@ export async function scanMediaOrphans(
   let linkedCount = 0;
   let missingCount = 0;
 
-  // Preload quiz image references once for O(1) lookup
-  const [quizSections, quizQuestions] = await Promise.all([
+  // Preload Answer, Student, and Quiz references once for O(1) lookup (eliminating N+1 queries)
+  const [answers, students, quizSections, quizQuestions] = await Promise.all([
+    db.answer.findMany({
+      select: { id: true, url: true, images: true, thumbnails: true },
+    }),
+    db.student.findMany({
+      select: { id: true, image: true },
+    }),
     db.quizSection.findMany({
       where: { passageImage: { not: null } },
       select: { id: true, quizId: true, passageImage: true },
@@ -977,6 +983,26 @@ export async function scanMediaOrphans(
       select: { id: true, quizId: true, imageUrl: true, options: true },
     }),
   ]);
+
+  const answerIds = new Set<string>();
+  const answerPathToId = new Map<string, string>();
+  for (const ans of answers) {
+    answerIds.add(ans.id);
+    if (ans.url) answerPathToId.set(ans.url, ans.id);
+    for (const img of ans.images) {
+      if (img) answerPathToId.set(img, ans.id);
+    }
+    for (const thumb of ans.thumbnails) {
+      if (thumb) answerPathToId.set(thumb, ans.id);
+    }
+  }
+
+  const studentIds = new Set<string>();
+  const studentPathToId = new Map<string, string>();
+  for (const stu of students) {
+    studentIds.add(stu.id);
+    if (stu.image) studentPathToId.set(stu.image, stu.id);
+  }
 
   const quizImageToQuizId = new Map<string, string>();
   for (const sec of quizSections) {
@@ -1010,78 +1036,48 @@ export async function scanMediaOrphans(
       Date.now() - new Date(file.createdAt).getTime() < 15 * 60 * 1000;
 
     if (file.usedIn === "ANSWER") {
-      let answer =
-        file.linkedRecordId && file.linkedRecordId !== "temp"
-          ? await db.answer.findUnique({
-              where: { id: file.linkedRecordId },
-              select: { id: true },
-            })
-          : null;
+      let matchedAnswerId =
+        file.linkedRecordId &&
+        file.linkedRecordId !== "temp" &&
+        answerIds.has(file.linkedRecordId)
+          ? file.linkedRecordId
+          : answerPathToId.get(file.path);
 
-      if (!answer) {
-        answer = await db.answer.findFirst({
-          where: {
-            OR: [
-              { url: file.path },
-              { images: { has: file.path } },
-              { thumbnails: { has: file.path } },
-            ],
-          },
-          select: { id: true },
-        });
-      }
-
-      if (!answer && file.type === "THUMBNAIL") {
+      if (!matchedAnswerId && file.type === "THUMBNAIL") {
         const mainImagePath = file.path.replace("-thumb.webp", ".webp");
-        answer = await db.answer.findFirst({
-          where: {
-            OR: [{ url: mainImagePath }, { images: { has: mainImagePath } }],
-          },
-          select: { id: true },
-        });
+        matchedAnswerId = answerPathToId.get(mainImagePath);
       }
 
-      if (answer) {
+      if (matchedAnswerId) {
         recordExists = true;
-        if (file.linkedRecordId !== answer.id) {
+        if (file.linkedRecordId !== matchedAnswerId) {
           await db.file.update({
             where: { id: file.id },
-            data: { linkedRecordId: answer.id },
+            data: { linkedRecordId: matchedAnswerId },
           });
         }
       }
     } else if (file.usedIn === "STUDENT") {
-      let student =
-        file.linkedRecordId && file.linkedRecordId !== "temp"
-          ? await db.student.findUnique({
-              where: { id: file.linkedRecordId },
-              select: { id: true },
-            })
-          : null;
+      let matchedStudentId =
+        file.linkedRecordId &&
+        file.linkedRecordId !== "temp" &&
+        studentIds.has(file.linkedRecordId)
+          ? file.linkedRecordId
+          : studentPathToId.get(file.path);
 
-      if (!student) {
-        student = await db.student.findFirst({
-          where: { image: file.path },
-          select: { id: true },
-        });
-      }
-
-      if (!student && file.type === "THUMBNAIL") {
+      if (!matchedStudentId && file.type === "THUMBNAIL") {
         const mainImagePath = file.path.includes("/thumb_")
           ? file.path.replace("/thumb_", "/")
           : file.path.replace("-thumb.webp", ".webp");
-        student = await db.student.findFirst({
-          where: { image: mainImagePath },
-          select: { id: true },
-        });
+        matchedStudentId = studentPathToId.get(mainImagePath);
       }
 
-      if (student) {
+      if (matchedStudentId) {
         recordExists = true;
-        if (file.linkedRecordId !== student.id) {
+        if (file.linkedRecordId !== matchedStudentId) {
           await db.file.update({
             where: { id: file.id },
-            data: { linkedRecordId: student.id },
+            data: { linkedRecordId: matchedStudentId },
           });
         }
       }
@@ -1207,23 +1203,41 @@ export async function runScheduledMediaCleanup(
     }
   }
 
-  const activeFiles = await db.file.findMany({
-    where: { isActive: true },
-    select: { id: true, path: true },
+  // Only query and prune active files that actually exceed MAX_VERSIONS_TO_KEEP
+  const overLimitGroups = await db.fileVersion.groupBy({
+    by: ["fileId"],
+    _count: { id: true },
+    having: {
+      id: {
+        _count: {
+          gt: MAX_VERSIONS_TO_KEEP,
+        },
+      },
+    },
   });
 
-  for (const file of activeFiles) {
-    try {
-      results.versionsDeleted += await pruneVersionsForFile(
-        file.id,
-        file.path,
-        adapter,
-        store,
-      );
-    } catch (error) {
-      results.errors.push(
-        `Failed to prune versions of ${file.path}: ${String(error)}`,
-      );
+  if (overLimitGroups.length > 0) {
+    const candidateFiles = await db.file.findMany({
+      where: {
+        id: { in: overLimitGroups.map((g) => g.fileId) },
+        isActive: true,
+      },
+      select: { id: true, path: true },
+    });
+
+    for (const file of candidateFiles) {
+      try {
+        results.versionsDeleted += await pruneVersionsForFile(
+          file.id,
+          file.path,
+          adapter,
+          store,
+        );
+      } catch (error) {
+        results.errors.push(
+          `Failed to prune versions of ${file.path}: ${String(error)}`,
+        );
+      }
     }
   }
 

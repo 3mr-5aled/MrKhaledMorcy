@@ -8,9 +8,12 @@ import type { QuestionType } from "@/types/quiz";
 
 export * from "@/lib/quizEvaluation";
 
+const REGRADE_BATCH_SIZE = 5;
+
 /**
  * Re-grades all auto-gradable AttemptAnswer records for a Quiz without
  * overwriting any answers that were already manually graded by a teacher.
+ * Skips unchanged rows and processes modified attempts in bounded batches.
  */
 export async function regradeQuizAttempts(quizId: string) {
   const quiz = await db.quiz.findUnique({
@@ -31,8 +34,20 @@ export async function regradeQuizAttempts(quizId: string) {
 
   const questionMap = new Map(quiz.questions.map((q) => [q.id, q]));
 
+  const pendingAttemptPlans: Array<{
+    attemptId: string;
+    answerUpdates: Array<{
+      answerId: string;
+      isCorrect: boolean | null;
+      pointsAwarded: number;
+      maxPoints: number;
+    }>;
+    totals: ReturnType<typeof recalculateAttemptTotals>;
+    totalsChanged: boolean;
+  }> = [];
+
   for (const attempt of quiz.attempts) {
-    const updates: Array<{
+    const answerUpdates: Array<{
       answerId: string;
       isCorrect: boolean | null;
       pointsAwarded: number;
@@ -68,12 +83,18 @@ export async function regradeQuizAttempts(quizId: string) {
           },
         );
 
-        updates.push({
-          answerId: ans.id,
-          isCorrect: outcome.isCorrect,
-          pointsAwarded: outcome.pointsAwarded,
-          maxPoints: outcome.maxPoints,
-        });
+        if (
+          ans.isCorrect !== outcome.isCorrect ||
+          ans.pointsAwarded !== outcome.pointsAwarded ||
+          ans.maxPoints !== outcome.maxPoints
+        ) {
+          answerUpdates.push({
+            answerId: ans.id,
+            isCorrect: outcome.isCorrect,
+            pointsAwarded: outcome.pointsAwarded,
+            maxPoints: outcome.maxPoints,
+          });
+        }
 
         updatedSummaries.push({
           pointsAwarded: outcome.pointsAwarded,
@@ -94,39 +115,64 @@ export async function regradeQuizAttempts(quizId: string) {
     }
 
     const totals = recalculateAttemptTotals(updatedSummaries);
+    const totalsChanged =
+      attempt.autoScore !== totals.autoScore ||
+      attempt.manualScore !== totals.manualScore ||
+      attempt.totalScore !== totals.totalScore ||
+      attempt.maxScore !== totals.maxScore ||
+      attempt.percentage !== totals.percentage ||
+      attempt.gradingStatus !== totals.gradingStatus;
 
-    await db.$transaction(
-      async (tx) => {
-        if (updates.length > 0) {
-          await Promise.all(
-            updates.map((u) =>
-              tx.attemptAnswer.update({
-                where: { id: u.answerId },
+    if (answerUpdates.length > 0 || totalsChanged) {
+      pendingAttemptPlans.push({
+        attemptId: attempt.id,
+        answerUpdates,
+        totals,
+        totalsChanged,
+      });
+    }
+  }
+
+  for (let i = 0; i < pendingAttemptPlans.length; i += REGRADE_BATCH_SIZE) {
+    const batch = pendingAttemptPlans.slice(i, i + REGRADE_BATCH_SIZE);
+    await Promise.all(
+      batch.map((plan) =>
+        db.$transaction(
+          async (tx) => {
+            if (plan.answerUpdates.length > 0) {
+              await Promise.all(
+                plan.answerUpdates.map((u) =>
+                  tx.attemptAnswer.update({
+                    where: { id: u.answerId },
+                    data: {
+                      isCorrect: u.isCorrect,
+                      pointsAwarded: u.pointsAwarded,
+                      maxPoints: u.maxPoints,
+                    },
+                  }),
+                ),
+              );
+            }
+
+            if (plan.totalsChanged) {
+              await tx.quizAttempt.update({
+                where: { id: plan.attemptId },
                 data: {
-                  isCorrect: u.isCorrect,
-                  pointsAwarded: u.pointsAwarded,
-                  maxPoints: u.maxPoints,
+                  autoScore: plan.totals.autoScore,
+                  manualScore: plan.totals.manualScore,
+                  totalScore: plan.totals.totalScore,
+                  maxScore: plan.totals.maxScore,
+                  percentage: plan.totals.percentage,
+                  gradingStatus: plan.totals.gradingStatus,
                 },
-              }),
-            ),
-          );
-        }
-
-        await tx.quizAttempt.update({
-          where: { id: attempt.id },
-          data: {
-            autoScore: totals.autoScore,
-            manualScore: totals.manualScore,
-            totalScore: totals.totalScore,
-            maxScore: totals.maxScore,
-            percentage: totals.percentage,
-            gradingStatus: totals.gradingStatus,
+              });
+            }
           },
-        });
-      },
-      { timeout: 15000 },
+          { timeout: 15000 },
+        ),
+      ),
     );
   }
 
-  return { attemptsUpdated: quiz.attempts.length };
+  return { attemptsUpdated: pendingAttemptPlans.length };
 }
