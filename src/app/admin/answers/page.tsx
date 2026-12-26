@@ -1,17 +1,18 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
-import { PreviewModal } from "@/components/admin/answers/PreviewModal";
+import {
+  StudentAnswerPreviewModal,
+  answerToPreviewData,
+} from "@/components/admin/answers/StudentAnswerPreviewModal";
 import { useAnswers } from "@/hooks/useAnswers";
 import { formatEgyptDate, getTimeRemaining } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
-import { openSafeExternalUrl, toSafeHref } from "@/lib/urlSafety";
 import type { Answer } from "@/types/entities";
 import {
   CheckCircle2,
   Clock,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
   FileEdit,
@@ -351,40 +352,15 @@ export default function AdminAnswersPage() {
                       onClick={(e) => e.stopPropagation()}
                     >
                       <div className="flex items-center gap-2">
-                        {(answer.type === "PDF" ||
-                          answer.type === "IMAGE" ||
-                          answer.type === "YOUTUBE") && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              s.setPreviewModal({
-                                show: true,
-                                type: answer.type,
-                                url: answer.url || "",
-                                images: answer.images || [],
-                                title: answer.title,
-                              })
-                            }
-                            className="p-2 rounded-xl bg-[#FFC43D]/20 text-amber-800 hover:bg-[#FFC43D]/35 transition-colors"
-                            title="معاينة الإجابة"
-                            aria-label={`معاينة ${answer.title}`}
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        )}
-                        {toSafeHref(answer.externalUrl) && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              openSafeExternalUrl(answer.externalUrl)
-                            }
-                            className="p-2 rounded-xl bg-[#FFC43D]/20 text-amber-800 hover:bg-[#FFC43D]/35 transition-colors"
-                            title="فتح الرابط الخارجي"
-                            aria-label={`فتح رابط ${answer.title}`}
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </button>
-                        )}
+                        <button
+                          type="button"
+                          onClick={() => s.setPreviewAnswer(answer)}
+                          className="p-2 rounded-xl bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/45 hover:bg-[#FFC43D]/35 transition-colors"
+                          title="معاينة كما يراها الطالب"
+                          aria-label={`معاينة ${answer.title}`}
+                        >
+                          <Eye className="w-4 h-4" />
+                        </button>
                         <Link
                           href={`/admin/answers/${answer.id}/edit`}
                           className="p-2 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] hover:bg-[#1B9AAA] hover:text-white transition-colors"
@@ -483,19 +459,23 @@ export default function AdminAnswersPage() {
         </div>
       )}
 
-      <PreviewModal
-        state={s.previewModal}
-        onClose={() =>
-          s.setPreviewModal({
-            show: false,
-            type: null,
-            url: "",
-            images: [],
-            title: "",
-          })
-        }
-        getYouTubeEmbedUrl={s.getYouTubeEmbedUrl}
-      />
+      {s.previewAnswer && (
+        <StudentAnswerPreviewModal
+          formData={answerToPreviewData(s.previewAnswer)}
+          gradeName={
+            s.previewAnswer.grade?.name ||
+            s.previewAnswer.lesson?.unit?.grade?.name
+          }
+          unitName={
+            s.previewAnswer.unit?.name || s.previewAnswer.lesson?.unit?.name
+          }
+          lessonName={s.previewAnswer.lesson?.name}
+          editHref={`/admin/answers/${s.previewAnswer.id}/edit`}
+          footerNote="معاينة بطاقة الإجابة كما تظهر للطلاب في صفحة /answers."
+          getYouTubeEmbedUrl={s.getYouTubeEmbedUrl}
+          onClose={() => s.setPreviewAnswer(null)}
+        />
+      )}
     </div>
   );
 }

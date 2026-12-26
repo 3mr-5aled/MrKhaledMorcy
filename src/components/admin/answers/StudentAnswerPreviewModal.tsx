@@ -2,7 +2,7 @@
 
 import { getTimeRemaining } from "@/lib/dateUtils";
 import { toSafeHref } from "@/lib/urlSafety";
-import type { AnswerFormData } from "@/types/entities";
+import type { Answer, AnswerFormData } from "@/types/entities";
 import {
   BookOpen,
   Download,
@@ -13,20 +13,58 @@ import {
   Image as ImageIcon,
   Layers,
   Link2,
+  Pencil,
   PlayCircle,
   Search,
   X,
 } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
+export type StudentAnswerPreviewData = Pick<
+  AnswerFormData,
+  | "title"
+  | "description"
+  | "type"
+  | "url"
+  | "images"
+  | "thumbnails"
+  | "externalUrl"
+  | "categoryType"
+  | "customTitle"
+  | "status"
+  | "isVisible"
+> & {
+  publishAt: Date | string | null;
+};
+
+export function answerToPreviewData(answer: Answer): StudentAnswerPreviewData {
+  return {
+    title: answer.title,
+    description: answer.description || "",
+    type: answer.type,
+    url: answer.url || "",
+    images: answer.images || [],
+    thumbnails: answer.thumbnails || [],
+    externalUrl: answer.externalUrl || "",
+    categoryType: answer.categoryType,
+    customTitle: answer.customTitle || "",
+    publishAt: answer.publishAt || null,
+    status: answer.status,
+    isVisible: answer.isVisible,
+  };
+}
+
 interface StudentAnswerPreviewModalProps {
-  formData: AnswerFormData;
+  formData: StudentAnswerPreviewData;
   gradeName?: string;
   unitName?: string;
   lessonName?: string;
+  editHref?: string;
+  footerNote?: string;
   getYouTubeEmbedUrl: (url: string) => string;
-  onOpenLightbox: (imagePath: string) => void;
+  onOpenLightbox?: (imagePath: string) => void;
   onClose: () => void;
 }
 
@@ -82,19 +120,37 @@ export function StudentAnswerPreviewModal({
   gradeName,
   unitName,
   lessonName,
+  editHref,
+  footerNote = "هذه المعاينة تعكس التعديلات الحالية قبل الحفظ أو النشر.",
   getYouTubeEmbedUrl,
   onOpenLightbox,
   onClose,
 }: StudentAnswerPreviewModalProps) {
   const [showInlinePdf, setShowInlinePdf] = useState(false);
+  const [internalLightboxImage, setInternalLightboxImage] = useState<
+    string | null
+  >(null);
+
+  const handleOpenImage = (imagePath: string) => {
+    if (onOpenLightbox) {
+      onOpenLightbox(imagePath);
+      return;
+    }
+    setInternalLightboxImage(imagePath);
+  };
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
+      if (e.key !== "Escape") return;
+      if (internalLightboxImage) {
+        setInternalLightboxImage(null);
+      } else {
+        onClose();
+      }
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [onClose]);
+  }, [internalLightboxImage, onClose]);
 
   const safePdfUrl = formData.type === "PDF" ? toSafeHref(formData.url) : null;
   const safeExternalUrl = toSafeHref(formData.externalUrl);
@@ -308,7 +364,7 @@ export function StudentAnswerPreviewModal({
                       <button
                         key={`${imagePath}-${idx}`}
                         type="button"
-                        onClick={() => onOpenLightbox(imagePath)}
+                        onClick={() => handleOpenImage(imagePath)}
                         className={`relative w-full ${
                           previewImages.length > 1 ? "h-32" : "h-48"
                         } rounded-xl overflow-hidden cursor-pointer group bg-gray-100`}
@@ -383,19 +439,70 @@ export function StudentAnswerPreviewModal({
         </div>
 
         {/* Footer */}
-        <div className="px-5 py-3.5 bg-white border-t border-gray-100 flex items-center justify-between gap-3">
-          <p className="text-xs text-gray-500">
-            هذه المعاينة تعكس التعديلات الحالية قبل الحفظ أو النشر.
-          </p>
-          <button
-            type="button"
-            onClick={onClose}
-            className="px-5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-extrabold transition-colors"
-          >
-            إغلاق المعاينة
-          </button>
+        <div className="px-5 py-3.5 bg-white border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+          <p className="text-xs text-gray-500">{footerNote}</p>
+          <div className="flex items-center gap-2">
+            {editHref && (
+              <Link
+                href={editHref}
+                className="px-4 py-2 rounded-xl bg-[#1B9AAA]/12 hover:bg-[#1B9AAA] text-[#1B9AAA] hover:text-white text-xs font-extrabold inline-flex items-center gap-1.5 transition-colors"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+                <span>تعديل الإجابة</span>
+              </Link>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-5 py-2 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-800 text-xs font-extrabold transition-colors"
+            >
+              إغلاق المعاينة
+            </button>
+          </div>
         </div>
       </div>
+
+      {/* Built-in Image Lightbox when caller doesn't provide one */}
+      {internalLightboxImage && (
+        <div
+          className="fixed inset-0 bg-black/95 z-[60] flex items-center justify-center p-4"
+          onClick={(e) => {
+            e.stopPropagation();
+            setInternalLightboxImage(null);
+          }}
+        >
+          <div className="relative max-w-7xl w-full h-full flex items-center justify-center">
+            <button
+              type="button"
+              onClick={() => setInternalLightboxImage(null)}
+              className="absolute top-4 right-4 w-12 h-12 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition-all z-10"
+              aria-label="إغلاق الصورة"
+            >
+              <X className="w-6 h-6" />
+            </button>
+            <div className="relative max-w-full max-h-full">
+              <Image
+                src={internalLightboxImage}
+                alt="Preview"
+                width={1920}
+                height={1080}
+                className="max-w-full max-h-[90vh] object-contain"
+                onClick={(e) => e.stopPropagation()}
+              />
+            </div>
+            <a
+              href={internalLightboxImage}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <ExternalLink className="w-5 h-5" />
+              <span>فتح في نافذة جديدة</span>
+            </a>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

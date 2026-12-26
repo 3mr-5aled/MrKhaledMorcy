@@ -5,25 +5,10 @@ import { toSafeYouTubeEmbedUrl } from "@/lib/urlSafety";
 import type { Answer } from "@/types/entities";
 import { useEffect, useState } from "react";
 
-export type PreviewState = {
-  show: boolean;
-  type: "PDF" | "IMAGE" | "YOUTUBE" | "DRIVE" | "EXTERNAL_LINK" | null;
-  url: string;
-  images: string[];
-  title: string;
-};
-
 export function useAnswers() {
   const [answers, setAnswers] = useState<Answer[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-
-  const [previewModal, setPreviewModal] = useState<PreviewState>({
-    show: false,
-    type: null,
-    url: "",
-    images: [],
-    title: "",
-  });
+  const [previewAnswer, setPreviewAnswer] = useState<Answer | null>(null);
 
   // Pagination and search
   const [currentPage, setCurrentPage] = useState(1);
@@ -95,8 +80,8 @@ export function useAnswers() {
   return {
     answers,
     isLoading,
-    previewModal,
-    setPreviewModal,
+    previewAnswer,
+    setPreviewAnswer,
     currentPage,
     setCurrentPage,
     searchQuery,
