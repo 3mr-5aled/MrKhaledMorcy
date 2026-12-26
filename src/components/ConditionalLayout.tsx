@@ -3,6 +3,7 @@
 import FloatingWhatsApp from "@/components/FloatingWhatsApp";
 import Footer from "@/components/Footer";
 import Header from "@/components/Header";
+import { RamadanDecoration } from "@/components/RamadanDecoration";
 import { usePathname } from "next/navigation";
 
 export function ConditionalLayout({ children }: { children: React.ReactNode }) {
@@ -13,15 +14,15 @@ export function ConditionalLayout({ children }: { children: React.ReactNode }) {
     Boolean(pathname?.match(/^\/quizzes\/[^\/]+$/)) &&
     pathname !== "/quizzes/results";
   const isMaintenancePage = pathname === "/maintenance";
+  const showPublicChrome = !isAdminPage && !isQuizPage && !isMaintenancePage;
 
   return (
     <>
-      {!isAdminPage && !isQuizPage && !isMaintenancePage && <Header />}
+      {showPublicChrome && <RamadanDecoration />}
+      {showPublicChrome && <Header />}
       <main>{children}</main>
-      {!isAdminPage && !isQuizPage && !isMaintenancePage && <Footer />}
-      {!isAdminPage && !isQuizPage && !isMaintenancePage && (
-        <FloatingWhatsApp />
-      )}
+      {showPublicChrome && <Footer />}
+      {showPublicChrome && <FloatingWhatsApp />}
     </>
   );
 }
