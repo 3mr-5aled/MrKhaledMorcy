@@ -38,6 +38,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -48,5 +49,9 @@ next-env.d.ts
 
 /src/generated/prisma
 
-# local dev uploaded quiz images
+# local dev uploaded assets & version backups
 /public/quizzes/
+/public/answers/*
+!/public/answers/README.md
+/public/images/students/
+**/.versions/

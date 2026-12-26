@@ -6,21 +6,36 @@ const prisma = new PrismaClient();
 async function main() {
   console.log("🌱 Starting database seed...");
 
-  // Create admin user
-  const hashedPassword = await bcrypt.hash("KhaledEng2020*", 10);
+  const adminEmail = process.env.SEED_ADMIN_EMAIL?.trim().toLowerCase();
+  const adminPassword = process.env.SEED_ADMIN_PASSWORD;
+
+  if (!adminEmail || !adminPassword) {
+    throw new Error(
+      "Missing SEED_ADMIN_EMAIL or SEED_ADMIN_PASSWORD environment variables. Set both before running prisma:seed.",
+    );
+  }
+
+  if (adminPassword.length < 12) {
+    throw new Error(
+      "SEED_ADMIN_PASSWORD must be at least 12 characters long.",
+    );
+  }
+
+  // Create admin user (cost factor 12)
+  const hashedPassword = await bcrypt.hash(adminPassword, 12);
 
   const admin = await prisma.user.upsert({
-    where: { email: "admin@mrkhaledmorcy.com" },
+    where: { email: adminEmail },
     update: {},
     create: {
-      email: "admin@mrkhaledmorcy.com",
+      email: adminEmail,
       name: "مستر خالد مرسي",
       password: hashedPassword,
       role: "ADMIN",
     },
   });
 
-  console.log("✅ Created admin user:", admin.email);
+  console.log("✅ Seeded admin user:", admin.email);
 
   // Create sample grades
   const grades = await Promise.all([
@@ -111,12 +126,7 @@ async function main() {
   ]);
 
   console.log(`✅ Created ${grades.length} grades`);
-
-  console.log("\n🎉 Seed completed successfully!");
-  console.log("\n📧 Admin credentials:");
-  console.log("   Email: admin@mrkhaledmorcy.com");
-  console.log("   Password: KhaledEng2020*");
-  console.log("\n⚠️  Please change the password after first login!\n");
+  console.log("\n🎉 Seed completed successfully!\n");
 }
 
 main()
