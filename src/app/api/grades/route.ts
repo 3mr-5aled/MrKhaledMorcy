@@ -31,7 +31,7 @@ export async function GET() {
       orderBy: { order: "asc" },
       include: {
         _count: {
-          select: { units: true },
+          select: { units: true, answers: true, quizzes: true },
         },
       },
     });

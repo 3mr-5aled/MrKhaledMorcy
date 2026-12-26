@@ -1,20 +1,30 @@
 "use client";
 
 import PageHeader from "@/components/admin/PageHeader";
+import {
+  GradeFormModal,
+  type GradeFormData,
+} from "@/components/admin/grades/GradeFormModal";
+import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
 import { useCrudPage } from "@/hooks/useCrudPage";
+import { groupGradesByStage } from "@/lib/stageGrouping";
 import showToast from "@/lib/toast";
 import type { Grade } from "@/types/entities";
-
-type GradeFormData = {
-  name: string;
-  stage: string;
-  color: string;
-  order: number;
-};
+import {
+  ChevronDown,
+  ClipboardList,
+  FileText,
+  GraduationCap,
+  Layers,
+  Pencil,
+  Plus,
+  Trash2,
+} from "lucide-react";
+import { useState } from "react";
 
 const DEFAULT_FORM: GradeFormData = {
   name: "",
-  stage: "",
+  stage: "المرحلة الإعدادية",
   color: "#1B9AAA",
   order: 0,
 };
@@ -41,12 +51,38 @@ export default function AdminGradesPage() {
     entityLabel: "المرحلة",
   });
 
+  // Track collapsed stages (empty set = all stage groups expanded by default)
+  const [collapsedStages, setCollapsedStages] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [isDeleting, setIsDeleting] = useState(false);
+
+  const stageGroups = groupGradesByStage(grades);
+
+  const toggleStage = (stage: string) => {
+    setCollapsedStages((prev) => ({ ...prev, [stage]: !prev[stage] }));
+  };
+
+  const allCollapsed =
+    stageGroups.length > 0 &&
+    stageGroups.every((g) => Boolean(collapsedStages[g.stage]));
+
+  const toggleAllStages = () => {
+    if (allCollapsed) {
+      setCollapsedStages({});
+    } else {
+      const next: Record<string, boolean> = {};
+      for (const g of stageGroups) next[g.stage] = true;
+      setCollapsedStages(next);
+    }
+  };
+
   const handleEdit = (grade: Grade) => {
     setEditingItem(grade);
     setFormData({
       name: grade.name,
       stage: grade.stage,
-      color: grade.color,
+      color: grade.color || "#1B9AAA",
       order: grade.order,
     });
     setShowForm(true);
@@ -54,6 +90,11 @@ export default function AdminGradesPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+
+    if (!formData.stage) {
+      showToast.error("يرجى اختيار المستوى الدراسي");
+      return;
+    }
 
     try {
       const method = editingGrade ? "PUT" : "POST";
@@ -73,271 +114,262 @@ export default function AdminGradesPage() {
       closeForm();
       fetchGrades();
     } catch {
-      showToast.error("حدث خطأ");
+      showToast.error("حدث خطأ أثناء حفظ المرحلة");
     }
   };
 
-  if (isLoading)
-    return <div className="text-center py-12">جاري التحميل...</div>;
+  const confirmDelete = async () => {
+    if (!deleteConfirm.id || isDeleting) return;
+    setIsDeleting(true);
+    try {
+      await handleDelete(deleteConfirm.id);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
 
-  return (
-    <div>
-      <PageHeader
-        title="إدارة المراحل الدراسية"
-        description="إضافة وإدارة المراحل الدراسية (إعدادي - ثانوي - جامعي)"
-        action={
-          <button
-            onClick={() => showForm ? closeForm() : openCreateForm()}
-            className="bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all"
-          >
-            {showForm ? "إلغاء" : "+ إضافة مرحلة جديدة"}
-          </button>
-        }
-      />
+  const gradeToDelete = deleteConfirm.id
+    ? grades.find((g) => g.id === deleteConfirm.id)
+    : null;
 
-      {showForm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
-          onClick={closeForm}
-        >
-          <div
-            className="w-full max-w-2xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 rounded-t-2xl">
-              <div className="flex items-center justify-between">
-                <h2 className="text-2xl font-bold text-gray-900">
-                  {editingGrade ? "تعديل المرحلة" : "إضافة مرحلة جديدة"}
-                </h2>
-                <button
-                  onClick={closeForm}
-                  className="text-gray-400 hover:text-gray-600 transition-colors"
-                >
-                  <svg
-                    className="w-6 h-6"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M6 18L18 6M6 6l12 12"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <form onSubmit={handleSubmit} className="p-6 space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    اسم المرحلة
-                  </label>
-                  <input
-                    type="text"
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({ ...formData, name: e.target.value })
-                    }
-                    className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"
-                    placeholder="مثال: أولى إعدادي"
-                    required
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    المستوى
-                  </label>
-                  <select
-                    value={formData.stage}
-                    onChange={(e) =>
-                      setFormData({ ...formData, stage: e.target.value })
-                    }
-                    className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"
-                    required
-                  >
-                    <option value="">اختر المستوى</option>
-                    <option value="المرحلة الإعدادية">المرحلة الإعدادية</option>
-                    <option value="المرحلة الثانوية">المرحلة الثانوية</option>
-                    <option value="المرحلة الجامعية">المرحلة الجامعية</option>
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    اللون (hex)
-                  </label>
-                  <input
-                    type="color"
-                    value={formData.color}
-                    onChange={(e) =>
-                      setFormData({ ...formData, color: e.target.value })
-                    }
-                    className="w-full h-12 px-2 border border-gray-300 rounded-xl"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    الترتيب
-                  </label>
-                  <input
-                    type="number"
-                    value={formData.order}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        order: parseInt(e.target.value, 10) || 0,
-                      })
-                    }
-                    className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"
-                    min="0"
-                  />
-                </div>
-              </div>
-
-              <div className="sticky bottom-0 bg-gray-50 px-6 py-4 border-t border-gray-200 rounded-b-2xl flex gap-3">
-                <button
-                  type="submit"
-                  className="flex-1 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all"
-                >
-                  {editingGrade ? "تحديث المرحلة" : "حفظ المرحلة"}
-                </button>
-                <button
-                  type="button"
-                  onClick={closeForm}
-                  className="px-6 py-3 bg-white border-2 border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
-                >
-                  إلغاء
-                </button>
-              </div>
-            </form>
+  if (isLoading) {
+    return (
+      <div className="space-y-6 animate-pulse">
+        <div className="flex justify-between items-center">
+          <div className="space-y-2">
+            <div className="h-8 bg-gray-200 rounded-xl w-52" />
+            <div className="h-4 bg-gray-200 rounded-xl w-72" />
           </div>
+          <div className="h-12 bg-gray-200 rounded-xl w-40" />
         </div>
-      )}
-
-      {deleteConfirm.show && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
-          onClick={() => setDeleteConfirm({ show: false, id: null })}
-        >
+        {Array.from({ length: 2 }).map((_, i) => (
           <div
-            className="w-full max-w-md rounded-2xl bg-white shadow-2xl"
-            onClick={(e) => e.stopPropagation()}
+            key={i}
+            className="bg-white rounded-3xl border border-gray-100 p-6 space-y-4"
           >
-            <div className="p-6">
-              <div className="flex items-center justify-center w-12 h-12 mx-auto mb-4 bg-red-100 rounded-full">
-                <svg
-                  className="w-6 h-6 text-red-600"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"
-                  />
-                </svg>
-              </div>
-              <h3 className="text-xl font-bold text-center mb-2 text-gray-900">
-                تأكيد الحذف
-              </h3>
-              <p className="text-gray-600 text-center mb-6">
-                هل أنت متأكد من حذف هذه المرحلة؟ سيتم حذف جميع الوحدات والدروس
-                المرتبطة بها.
-              </p>
-              <div className="flex gap-3">
-                <button
-                  onClick={() =>
-                    deleteConfirm.id && handleDelete(deleteConfirm.id)
-                  }
-                  className="flex-1 bg-red-500 text-white px-4 py-3 rounded-xl font-bold hover:bg-red-600 transition-all"
-                >
-                  حذف
-                </button>
-                <button
-                  onClick={() => setDeleteConfirm({ show: false, id: null })}
-                  className="flex-1 bg-white border-2 border-gray-300 text-gray-700 px-4 py-3 rounded-xl font-bold hover:bg-gray-50 transition-all"
-                >
-                  إلغاء
-                </button>
-              </div>
+            <div className="h-6 bg-gray-200 rounded-lg w-44" />
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              {Array.from({ length: 3 }).map((__, j) => (
+                <div key={j} className="h-32 bg-gray-100 rounded-2xl" />
+              ))}
             </div>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-        {grades.map((grade) => (
-          <div
-            key={grade.id}
-            className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100 hover:shadow-lg transition-all"
-          >
-            <div className="flex items-start justify-between mb-4">
-              <div
-                className="w-12 h-12 rounded-xl flex items-center justify-center text-white font-bold"
-                style={{ backgroundColor: grade.color }}
-              >
-                {grade.order}
-              </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => handleEdit(grade)}
-                  className="text-blue-600 hover:text-blue-800 p-1"
-                  title="تعديل"
-                >
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"
-                    />
-                  </svg>
-                </button>
-                <button
-                  onClick={() => setDeleteConfirm({ show: true, id: grade.id })}
-                  className="text-red-600 hover:text-red-800 p-1"
-                  title="حذف"
-                >
-                  <svg
-                    className="w-5 h-5"
-                    fill="none"
-                    stroke="currentColor"
-                    viewBox="0 0 24 24"
-                  >
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                    />
-                  </svg>
-                </button>
-              </div>
-            </div>
-            <h3 className="text-xl font-bold text-gray-900 mb-2">
-              {grade.name}
-            </h3>
-            <p className="text-gray-600 mb-2">{grade.stage}</p>
-            <p className="text-sm text-gray-500">
-              {grade._count?.units || 0} وحدة
-            </p>
           </div>
         ))}
       </div>
+    );
+  }
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="إدارة المراحل الدراسية"
+        description="إضافة وإدارة الصفوف الدراسية مجمّعة حسب المرحلة (إعدادي - ثانوي - جامعي)"
+        action={
+          <div className="flex flex-wrap items-center gap-2.5">
+            {stageGroups.length > 1 && (
+              <button
+                type="button"
+                onClick={toggleAllStages}
+                className="px-4 py-3 rounded-xl bg-white border border-gray-200 text-gray-700 text-sm font-bold hover:bg-gray-50 transition-colors"
+              >
+                {allCollapsed ? "فتح كل المراحل" : "طي كل المراحل"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={openCreateForm}
+              className="inline-flex items-center gap-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all"
+            >
+              <Plus className="w-5 h-5" />
+              <span>إضافة مرحلة جديدة</span>
+            </button>
+          </div>
+        }
+      />
+
+      {stageGroups.length === 0 ? (
+        <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-12 text-center space-y-3">
+          <div className="w-16 h-16 rounded-2xl bg-[#1B9AAA]/10 text-[#1B9AAA] flex items-center justify-center mx-auto">
+            <GraduationCap className="w-8 h-8" />
+          </div>
+          <h3 className="text-lg font-extrabold text-gray-900">
+            لا توجد مراحل دراسية بعد
+          </h3>
+          <p className="text-sm text-gray-500">
+            ابدأ بإضافة أول صف دراسي لتنظيم الوحدات والدروس والإجابات.
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {stageGroups.map(({ stage, meta, items }) => {
+            const isCollapsed = Boolean(collapsedStages[stage]);
+            const totalUnits = items.reduce(
+              (sum, g) => sum + (g._count?.units ?? 0),
+              0,
+            );
+
+            return (
+              <section
+                key={stage}
+                className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden"
+              >
+                {/* Collapsible Stage Header (Expanded by default) */}
+                <button
+                  type="button"
+                  onClick={() => toggleStage(stage)}
+                  aria-expanded={!isCollapsed}
+                  className="w-full px-5 sm:px-6 py-4 flex items-center justify-between gap-4 hover:bg-gray-50/80 transition-colors text-right"
+                >
+                  <div className="flex items-center gap-3 min-w-0">
+                    <span
+                      className="w-10 h-10 rounded-2xl flex items-center justify-center text-white shadow-xs flex-shrink-0"
+                      style={{ backgroundColor: meta.dotColor }}
+                    >
+                      <GraduationCap className="w-5 h-5" />
+                    </span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h2 className="text-base sm:text-lg font-extrabold text-[#1A1A1A]">
+                          {stage}
+                        </h2>
+                        <span
+                          className={`px-2.5 py-0.5 rounded-full text-xs font-extrabold border ${meta.badgeClass}`}
+                        >
+                          {items.length} صف
+                        </span>
+                      </div>
+                      <p className="text-xs text-gray-500 mt-0.5">
+                        إجمالي {totalUnits} وحدة دراسية
+                      </p>
+                    </div>
+                  </div>
+
+                  <span
+                    className={`w-9 h-9 rounded-xl bg-gray-100 text-gray-600 flex items-center justify-center transition-transform duration-200 flex-shrink-0 ${
+                      isCollapsed ? "" : "rotate-180"
+                    }`}
+                  >
+                    <ChevronDown className="w-5 h-5" />
+                  </span>
+                </button>
+
+                {/* Collapsible Grades Grid */}
+                {!isCollapsed && (
+                  <div className="px-5 sm:px-6 pb-6 pt-2 border-t border-gray-100">
+                    <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mt-3">
+                      {items.map((grade) => {
+                        const gradeColor = grade.color || "#1B9AAA";
+                        return (
+                          <div
+                            key={grade.id}
+                            onClick={() => handleEdit(grade)}
+                            className="group relative bg-gray-50/70 hover:bg-white rounded-2xl p-5 border border-gray-200/80 hover:border-[#1B9AAA]/40 hover:shadow-md transition-all cursor-pointer"
+                          >
+                            <div className="flex items-start justify-between gap-3 mb-4">
+                              {/* Circular Color Badge */}
+                              <div className="flex items-center gap-3 min-w-0">
+                                <span
+                                  className="w-12 h-12 rounded-full flex items-center justify-center text-white font-extrabold text-base shadow-sm border-2 border-white ring-1 ring-black/5 flex-shrink-0"
+                                  style={{ backgroundColor: gradeColor }}
+                                  title={`الترتيب: ${grade.order}`}
+                                >
+                                  {grade.order}
+                                </span>
+                                <div className="min-w-0">
+                                  <h3 className="text-base font-extrabold text-[#1A1A1A] group-hover:text-[#1B9AAA] transition-colors truncate">
+                                    {grade.name}
+                                  </h3>
+                                  <p className="text-xs text-gray-500 truncate">
+                                    {grade.stage}
+                                  </p>
+                                </div>
+                              </div>
+
+                              <div
+                                className="flex items-center gap-1.5 flex-shrink-0"
+                                onClick={(e) => e.stopPropagation()}
+                              >
+                                <button
+                                  type="button"
+                                  onClick={() => handleEdit(grade)}
+                                  className="p-2 rounded-xl bg-[#1B9AAA]/12 text-[#1B9AAA] hover:bg-[#1B9AAA] hover:text-white transition-colors"
+                                  title="تعديل المرحلة"
+                                  aria-label={`تعديل ${grade.name}`}
+                                >
+                                  <Pencil className="w-4 h-4" />
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    setDeleteConfirm({
+                                      show: true,
+                                      id: grade.id,
+                                    })
+                                  }
+                                  className="p-2 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white transition-colors"
+                                  title="حذف المرحلة"
+                                  aria-label={`حذف ${grade.name}`}
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              </div>
+                            </div>
+
+                            {/* Helpful Content Counts */}
+                            <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-gray-200/70">
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-gray-200/80 text-xs font-bold text-gray-700">
+                                <Layers className="w-3.5 h-3.5 text-[#1B9AAA]" />
+                                {grade._count?.units ?? 0} وحدة
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-gray-200/80 text-xs font-bold text-gray-700">
+                                <FileText className="w-3.5 h-3.5 text-[#06D6A0]" />
+                                {grade._count?.answers ?? 0} إجابة
+                              </span>
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white border border-gray-200/80 text-xs font-bold text-gray-700">
+                                <ClipboardList className="w-3.5 h-3.5 text-[#EF476F]" />
+                                {grade._count?.quizzes ?? 0} اختبار
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </section>
+            );
+          })}
+        </div>
+      )}
+
+      {showForm && (
+        <GradeFormModal
+          isEditing={Boolean(editingGrade)}
+          formData={formData}
+          setFormData={setFormData}
+          onSubmit={handleSubmit}
+          onClose={closeForm}
+        />
+      )}
+
+      {deleteConfirm.show && gradeToDelete && (
+        <ConfirmDeleteDialog
+          title="حذف المرحلة الدراسية نهائياً؟"
+          description="سيتم حذف هذه المرحلة وجميع الوحدات والدروس والإجابات المرتبطة بها نهائياً ولا يمكن التراجع عن هذا الإجراء."
+          details={[
+            { label: "المرحلة", value: gradeToDelete.name },
+            { label: "المستوى", value: gradeToDelete.stage },
+            {
+              label: "المحتوى المرتبط",
+              value: `${gradeToDelete._count?.units ?? 0} وحدة`,
+            },
+          ]}
+          confirmLabel="احذف المرحلة"
+          isDeleting={isDeleting}
+          onConfirm={confirmDelete}
+          onCancel={() => setDeleteConfirm({ show: false, id: null })}
+        />
+      )}
     </div>
   );
 }

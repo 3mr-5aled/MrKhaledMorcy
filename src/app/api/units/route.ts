@@ -34,7 +34,7 @@ export async function GET(request: Request) {
       include: {
         grade: true,
         _count: {
-          select: { lessons: true },
+          select: { lessons: true, answers: true, quizzes: true },
         },
       },
     });

@@ -30,7 +30,7 @@ export async function GET(request: Request) {
           },
         },
         _count: {
-          select: { answers: true },
+          select: { answers: true, quizzes: true },
         },
       },
     });

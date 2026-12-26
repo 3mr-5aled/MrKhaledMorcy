@@ -10,7 +10,7 @@ export type Grade = {
   stage: string;
   color: string;
   order: number;
-  _count?: { units: number };
+  _count?: { units: number; answers?: number; quizzes?: number };
 };
 
 export type Unit = {
@@ -19,8 +19,8 @@ export type Unit = {
   slug?: string;
   gradeId: string;
   order: number;
-  grade?: Pick<Grade, "id" | "name" | "slug">;
-  _count?: { lessons: number };
+  grade?: Pick<Grade, "id" | "name" | "slug" | "stage" | "color">;
+  _count?: { lessons: number; answers?: number; quizzes?: number };
 };
 
 export type Lesson = {
@@ -29,9 +29,9 @@ export type Lesson = {
   unitId: string;
   order: number;
   unit?: Pick<Unit, "id" | "name" | "gradeId" | "slug"> & {
-    grade?: Pick<Grade, "id" | "name" | "slug">;
+    grade?: Pick<Grade, "id" | "name" | "slug" | "stage" | "color">;
   };
-  _count?: { answers: number };
+  _count?: { answers: number; quizzes?: number };
   createdAt?: string;
   updatedAt?: string;
 };
