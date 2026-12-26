@@ -1,8 +1,8 @@
 "use client";
 
+import { useEscapeKey } from "@/hooks/useEscapeKey";
 import type { Grade, Student, StudentFormData } from "@/hooks/useStudents";
 import { groupGradesByStage } from "@/lib/stageGrouping";
-import type { Grade as EntityGrade } from "@/types/entities";
 import {
   Award,
   Camera,
@@ -18,7 +18,7 @@ import {
   X,
 } from "lucide-react";
 import Image from "next/image";
-import React, { useEffect, useMemo } from "react";
+import React, { useMemo } from "react";
 
 interface StudentFormProps {
   formData: StudentFormData;
@@ -79,25 +79,9 @@ export default function StudentForm({
   handleFileSelect,
   onClearImage,
 }: StudentFormProps) {
-  const stageGroups = useMemo(() => {
-    const normalized: EntityGrade[] = grades.map((g) => ({
-      id: g.id,
-      name: g.name,
-      slug: g.slug,
-      stage: g.stage,
-      color: g.color || "#1B9AAA",
-      order: g.order,
-    }));
-    return groupGradesByStage(normalized);
-  }, [grades]);
+  const stageGroups = useMemo(() => groupGradesByStage(grades), [grades]);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose]);
+  useEscapeKey(onClose);
 
   const percent =
     formData.testGrade > 0

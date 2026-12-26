@@ -210,6 +210,66 @@ export function useAnswerEditor(answerId?: string) {
     }
   };
 
+  const handleRemovePdf = async () => {
+    const isSavedOnServer = editingAnswer?.url === formData.url;
+    if (isSavedOnServer) {
+      setFormData((prev) => ({ ...prev, url: "" }));
+      showToast.success("تم إزالة الملف (سيُحذف نهائياً عند حفظ التعديلات)");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/upload?path=${encodeURIComponent(formData.url)}`,
+        { method: "DELETE" },
+      );
+
+      if (!response.ok) {
+        throw new Error("فشل حذف الملف");
+      }
+
+      setFormData((prev) => ({ ...prev, url: "" }));
+      showToast.success("تم حذف الملف بنجاح");
+    } catch (error) {
+      console.error("Error deleting file:", error);
+      showToast.error("حدث خطأ أثناء حذف الملف");
+    }
+  };
+
+  const handleRemoveImage = async (imagePath: string, index: number) => {
+    const isSavedOnServer = Boolean(editingAnswer?.images?.includes(imagePath));
+    if (isSavedOnServer) {
+      setFormData((prev) => ({
+        ...prev,
+        images: prev.images.filter((_, i) => i !== index),
+        thumbnails: prev.thumbnails.filter((_, i) => i !== index),
+      }));
+      showToast.success("تم إزالة الصورة (ستُحذف نهائياً عند حفظ التعديلات)");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/upload?path=${encodeURIComponent(imagePath)}`,
+        { method: "DELETE" },
+      );
+
+      if (!response.ok) {
+        throw new Error("فشل حذف الصورة");
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        images: prev.images.filter((_, i) => i !== index),
+        thumbnails: prev.thumbnails.filter((_, i) => i !== index),
+      }));
+      showToast.success("تم حذف الصورة بنجاح");
+    } catch (error) {
+      console.error("Error deleting image:", error);
+      showToast.error("حدث خطأ أثناء حذف الصورة");
+    }
+  };
+
   const saveAnswer = async (overrides?: Partial<AnswerFormData>) => {
     if (isSaving) return;
 
@@ -371,6 +431,8 @@ export function useAnswerEditor(answerId?: string) {
     handleGradeChange,
     handleUnitChange,
     handleFileUpload,
+    handleRemovePdf,
+    handleRemoveImage,
     handleSubmit,
     handlePublishNow,
     handleUnpublish,

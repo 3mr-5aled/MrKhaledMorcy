@@ -1,7 +1,10 @@
 "use client";
 
 import showToast from "@/lib/toast";
-import { useCallback, useEffect, useState } from "react";
+import type { Grade } from "@/types/entities";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+export type { Grade };
 
 export interface Student {
   id: string;
@@ -23,15 +26,6 @@ export interface Student {
   };
 }
 
-export interface Grade {
-  id: string;
-  name: string;
-  slug: string;
-  stage: string;
-  color: string | null;
-  order: number;
-}
-
 export interface StudentFormData {
   name: string;
   gradeId: string;
@@ -41,6 +35,10 @@ export interface StudentFormData {
   image: string;
   isVisible: boolean;
 }
+
+export type VisibilityFilter = "ALL" | "VISIBLE" | "HIDDEN";
+
+const ITEMS_PER_PAGE = 10;
 
 export const emptyForm: StudentFormData = {
   name: "",
@@ -59,7 +57,9 @@ const POSITION_WEIGHT: Record<Student["position"], number> = {
   NONE: 4,
 };
 
-export function getStudentScorePercent(student: Pick<Student, "studentGrade" | "testGrade">): number {
+export function getStudentScorePercent(
+  student: Pick<Student, "studentGrade" | "testGrade">,
+): number {
   if (!student.testGrade) return 0;
   return Math.round((student.studentGrade / student.testGrade) * 100);
 }
@@ -72,6 +72,25 @@ export function sortLeaderboardStudents(list: Student[]): Student[] {
     if (pctDiff !== 0) return pctDiff;
     return a.name.localeCompare(b.name, "ar");
   });
+}
+
+async function fetchStudentsSnapshot(signal?: AbortSignal) {
+  const [studentsResponse, gradesResponse] = await Promise.all([
+    fetch("/api/students", { signal }),
+    fetch("/api/grades", { signal }),
+  ]);
+
+  const studentsData = studentsResponse.ok
+    ? await studentsResponse.json()
+    : null;
+  const gradesData = gradesResponse.ok ? await gradesResponse.json() : null;
+
+  return {
+    students: Array.isArray(studentsData)
+      ? sortLeaderboardStudents(studentsData)
+      : null,
+    grades: Array.isArray(gradesData) ? (gradesData as Grade[]) : null,
+  };
 }
 
 export function useStudents() {
@@ -89,29 +108,40 @@ export function useStudents() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
+  // Filters & Pagination
+  const [selectedGradeId, setSelectedGradeIdState] = useState("");
+  const [searchQuery, setSearchQueryState] = useState("");
+  const [visibilityFilter, setVisibilityFilterState] =
+    useState<VisibilityFilter>("ALL");
+  const [currentPage, setCurrentPage] = useState(1);
+
+  // Form & Image Upload
   const [formData, setFormData] = useState<StudentFormData>(emptyForm);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState<string>("");
   const [showImageEditor, setShowImageEditor] = useState(false);
   const [editingImageUrl, setEditingImageUrl] = useState<string>("");
 
+  const setSelectedGradeId = useCallback((gradeId: string) => {
+    setSelectedGradeIdState(gradeId);
+    setCurrentPage(1);
+  }, []);
+
+  const setSearchQuery = useCallback((query: string) => {
+    setSearchQueryState(query);
+    setCurrentPage(1);
+  }, []);
+
+  const setVisibilityFilter = useCallback((filter: VisibilityFilter) => {
+    setVisibilityFilterState(filter);
+    setCurrentPage(1);
+  }, []);
+
   const fetchData = useCallback(async () => {
     try {
-      const [studentsResponse, gradesResponse] = await Promise.all([
-        fetch("/api/students"),
-        fetch("/api/grades"),
-      ]);
-
-      if (studentsResponse.ok) {
-        const studentsData = await studentsResponse.json();
-        const safeStudents = Array.isArray(studentsData) ? studentsData : [];
-        setStudents(sortLeaderboardStudents(safeStudents));
-      }
-
-      if (gradesResponse.ok) {
-        const gradesData = await gradesResponse.json();
-        setGrades(Array.isArray(gradesData) ? gradesData : []);
-      }
+      const snapshot = await fetchStudentsSnapshot();
+      if (snapshot.students) setStudents(snapshot.students);
+      if (snapshot.grades) setGrades(snapshot.grades);
     } catch (error) {
       console.error("Error fetching data:", error);
       showToast.error("حدث خطأ أثناء جلب البيانات");
@@ -124,29 +154,14 @@ export function useStudents() {
     const controller = new AbortController();
     void (async () => {
       try {
-        const [studentsResponse, gradesResponse] = await Promise.all([
-          fetch("/api/students", { signal: controller.signal }),
-          fetch("/api/grades", { signal: controller.signal }),
-        ]);
-
+        const snapshot = await fetchStudentsSnapshot(controller.signal);
         if (controller.signal.aborted) return;
-
-        if (studentsResponse.ok) {
-          const studentsData = await studentsResponse.json();
-          const safeStudents = Array.isArray(studentsData) ? studentsData : [];
-          if (!controller.signal.aborted) {
-            setStudents(sortLeaderboardStudents(safeStudents));
-          }
-        }
-
-        if (gradesResponse.ok) {
-          const gradesData = await gradesResponse.json();
-          if (!controller.signal.aborted) {
-            setGrades(Array.isArray(gradesData) ? gradesData : []);
-          }
-        }
+        if (snapshot.students) setStudents(snapshot.students);
+        if (snapshot.grades) setGrades(snapshot.grades);
       } catch (error) {
-        if (error instanceof DOMException && error.name === "AbortError") return;
+        if (error instanceof DOMException && error.name === "AbortError") {
+          return;
+        }
         console.error("Error fetching data:", error);
         showToast.error("حدث خطأ أثناء جلب البيانات");
       } finally {
@@ -158,6 +173,78 @@ export function useStudents() {
 
     return () => controller.abort();
   }, []);
+
+  const selectedGrade = useMemo(
+    () => grades.find((g) => g.id === selectedGradeId) ?? null,
+    [grades, selectedGradeId],
+  );
+
+  const getGradeCount = useCallback(
+    (gradeId: string) => students.filter((s) => s.gradeId === gradeId).length,
+    [students],
+  );
+
+  const gradeScopedStudents = useMemo(
+    () =>
+      selectedGradeId
+        ? students.filter((s) => s.gradeId === selectedGradeId)
+        : students,
+    [students, selectedGradeId],
+  );
+
+  const filteredStudents = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return gradeScopedStudents
+      .filter((s) =>
+        visibilityFilter === "ALL"
+          ? true
+          : visibilityFilter === "VISIBLE"
+            ? s.isVisible
+            : !s.isVisible,
+      )
+      .filter((s) =>
+        !q
+          ? true
+          : s.name.toLowerCase().includes(q) ||
+            s.grade.name.toLowerCase().includes(q),
+      );
+  }, [gradeScopedStudents, visibilityFilter, searchQuery]);
+
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredStudents.length / ITEMS_PER_PAGE),
+  );
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedStudents = useMemo(
+    () =>
+      filteredStudents.slice(
+        (safePage - 1) * ITEMS_PER_PAGE,
+        safePage * ITEMS_PER_PAGE,
+      ),
+    [filteredStudents, safePage],
+  );
+
+  const filteredIds = useMemo(
+    () => filteredStudents.map((s) => s.id),
+    [filteredStudents],
+  );
+  const allFilteredSelected =
+    filteredIds.length > 0 &&
+    filteredIds.every((id) => selectedStudents.includes(id));
+
+  const visibleCount = useMemo(
+    () => gradeScopedStudents.filter((s) => s.isVisible).length,
+    [gradeScopedStudents],
+  );
+  const hiddenCount = gradeScopedStudents.length - visibleCount;
+
+  const singleDeleteTarget = useMemo(
+    () =>
+      deleteConfirm.ids.length === 1
+        ? students.find((s) => s.id === deleteConfirm.ids[0]) ?? null
+        : null,
+    [deleteConfirm.ids, students],
+  );
 
   const openCreateModal = useCallback((defaultGradeId = "") => {
     setEditingStudent(null);
@@ -320,7 +407,8 @@ export function useStudents() {
 
       await showToast.promise(deleteRequests(), {
         loading: "جاري الحذف...",
-        success: ids.length === 1 ? "تم حذف الطالب بنجاح" : `تم حذف ${ids.length} طلاب`,
+        success:
+          ids.length === 1 ? "تم حذف الطالب بنجاح" : `تم حذف ${ids.length} طلاب`,
         error: "فشل حذف بعض الطلاب",
       });
 
@@ -377,6 +465,25 @@ export function useStudents() {
     isSaving,
     isDeleting,
     togglingId,
+    selectedGradeId,
+    setSelectedGradeId,
+    selectedGrade,
+    searchQuery,
+    setSearchQuery,
+    visibilityFilter,
+    setVisibilityFilter,
+    currentPage,
+    setCurrentPage,
+    totalPages,
+    safePage,
+    filteredStudents,
+    paginatedStudents,
+    filteredIds,
+    allFilteredSelected,
+    visibleCount,
+    hiddenCount,
+    singleDeleteTarget,
+    getGradeCount,
     formData,
     setFormData,
     uploadingImage,
