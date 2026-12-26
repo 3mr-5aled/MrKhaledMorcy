@@ -1,224 +1,235 @@
-"use client"
+"use client";
 
-import { UserCheck, X } from "lucide-react"
-import { signOut } from "next-auth/react"
-import Image from "next/image"
-import Link from "next/link"
-import { usePathname } from "next/navigation"
+import {
+  Award,
+  BookOpen,
+  CheckSquare,
+  ChevronDown,
+  ClipboardList,
+  FolderKanban,
+  FolderOpen,
+  GraduationCap,
+  Home,
+  Layers,
+  LayoutDashboard,
+  LogOut,
+  PanelLeftClose,
+  PanelLeftOpen,
+  UserCheck,
+  Video,
+  X,
+} from "lucide-react";
+import { signOut } from "next-auth/react";
+import Image from "next/image";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { useState, type ComponentType } from "react";
 
-const navItems = [
+interface AdminNavItem {
+  label: string;
+  shortLabel: string;
+  href: string;
+  icon: ComponentType<{ className?: string }>;
+}
+
+const DAILY_ITEMS: readonly AdminNavItem[] = [
   {
     label: "لوحة التحكم",
+    shortLabel: "الرئيسية",
     href: "/admin",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "المراحل الدراسية",
-    href: "/admin/grades",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "الوحدات",
-    href: "/admin/units",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "الدروس",
-    href: "/admin/lessons",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M12 6.253v13m0-13C10.832 5.477 9.246 5 7.5 5S4.168 5.477 3 6.253v13C4.168 18.477 5.754 18 7.5 18s3.332.477 4.5 1.253m0-13C13.168 5.477 14.754 5 16.5 5c1.747 0 3.332.477 4.5 1.253v13C19.832 18.477 18.247 18 16.5 18c-1.746 0-3.332.477-4.5 1.253"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "الإجابات",
-    href: "/admin/answers",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-        />
-      </svg>
-    ),
-  },
-  {
-    label: "إدارة الملفات",
-    href: "/admin/files",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z"
-        />
-      </svg>
-    ),
+    icon: LayoutDashboard,
   },
   {
     label: "الاختبارات",
+    shortLabel: "الاختبارات",
     href: "/admin/quizzes",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-6 9l2 2 4-4"
-        />
-      </svg>
-    ),
+    icon: ClipboardList,
   },
   {
-    label: "متابعة الطلاب",
-    href: "/admin/participants",
-    icon: <UserCheck className="w-6 h-6" />,
+    label: "الإجابات",
+    shortLabel: "الإجابات",
+    href: "/admin/answers",
+    icon: CheckSquare,
   },
   {
     label: "الحصص المباشرة",
+    shortLabel: "الحصص",
     href: "/admin/sessions",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z"
-        />
-      </svg>
-    ),
+    icon: Video,
+  },
+];
+
+const STUDENT_ITEMS: readonly AdminNavItem[] = [
+  {
+    label: "متابعة الطلاب",
+    shortLabel: "الطلاب",
+    href: "/admin/participants",
+    icon: UserCheck,
   },
   {
     label: "لوحة الشرف",
+    shortLabel: "الشرف",
     href: "/admin/students",
-    icon: (
-      <svg
-        className="w-6 h-6"
-        fill="none"
-        stroke="currentColor"
-        viewBox="0 0 24 24"
-      >
-        <path
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          strokeWidth={2}
-          d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"
-        />
-      </svg>
-    ),
+    icon: Award,
   },
-]
+];
 
-interface SidebarProps {
-  onClose?: () => void
-  onNavigate?: () => void
+const SECONDARY_ITEMS: readonly AdminNavItem[] = [
+  {
+    label: "المراحل الدراسية",
+    shortLabel: "المراحل",
+    href: "/admin/grades",
+    icon: GraduationCap,
+  },
+  {
+    label: "الوحدات",
+    shortLabel: "الوحدات",
+    href: "/admin/units",
+    icon: Layers,
+  },
+  {
+    label: "الدروس",
+    shortLabel: "الدروس",
+    href: "/admin/lessons",
+    icon: BookOpen,
+  },
+  {
+    label: "إدارة الملفات",
+    shortLabel: "الملفات",
+    href: "/admin/files",
+    icon: FolderOpen,
+  },
+];
+
+function isItemActive(pathname: string, href: string): boolean {
+  return href === "/admin" ? pathname === "/admin" : pathname.startsWith(href);
 }
 
-export default function Sidebar({ onClose, onNavigate }: SidebarProps) {
-  const pathname = usePathname()
+interface SidebarProps {
+  isCompactRail?: boolean;
+  onToggleCompactRail?: () => void;
+  onClose?: () => void;
+  onNavigate?: () => void;
+}
+
+export default function Sidebar({
+  isCompactRail = false,
+  onToggleCompactRail,
+  onClose,
+  onNavigate,
+}: SidebarProps) {
+  const pathname = usePathname() || "/admin";
+  const isInSecondaryGroup = SECONDARY_ITEMS.some((item) =>
+    isItemActive(pathname, item.href),
+  );
+
+  // Collapsed by default unless the teacher is currently on a curriculum/files route
+  const [manualSecondaryOpen, setManualSecondaryOpen] = useState<
+    boolean | null
+  >(null);
+  const secondaryOpen = manualSecondaryOpen ?? isInSecondaryGroup;
+  const [isSigningOut, setIsSigningOut] = useState(false);
 
   const handleSignOut = async () => {
-    await signOut({ callbackUrl: "/" })
-  }
+    if (isSigningOut) return;
+    setIsSigningOut(true);
+    try {
+      await signOut({ callbackUrl: "/" });
+    } catch {
+      setIsSigningOut(false);
+    }
+  };
+
+  const renderTileCard = (item: AdminNavItem, subtle = false) => {
+    const Icon = item.icon;
+    const active = isItemActive(pathname, item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => onNavigate?.()}
+        aria-current={active ? "page" : undefined}
+        title={item.label}
+        className={`flex flex-col items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl border text-center transition-all ${
+          active
+            ? "bg-gradient-to-br from-[#1B9AAA] to-[#06D6A0] text-white border-transparent shadow-md"
+            : subtle
+              ? "bg-white text-gray-600 border-gray-200/80 hover:border-[#1B9AAA]/40 hover:text-[#1B9AAA] hover:bg-[#1B9AAA]/5"
+              : "bg-gray-50/90 text-gray-700 border-gray-100 hover:border-[#1B9AAA]/40 hover:bg-[#1B9AAA]/5"
+        }`}
+      >
+        <Icon className="w-[19px] h-[19px]" />
+        <span className="text-xs font-bold leading-tight">
+          {item.shortLabel}
+        </span>
+      </Link>
+    );
+  };
+
+  const renderRailIconLink = (item: AdminNavItem, muted = false) => {
+    const Icon = item.icon;
+    const active = isItemActive(pathname, item.href);
+    return (
+      <Link
+        key={item.href}
+        href={item.href}
+        onClick={() => onNavigate?.()}
+        aria-current={active ? "page" : undefined}
+        aria-label={item.label}
+        title={item.label}
+        className={`group relative flex items-center justify-center p-2.5 rounded-xl transition-all ${
+          active
+            ? "bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white shadow-sm"
+            : muted
+              ? "text-gray-500 hover:bg-gray-100 hover:text-gray-800"
+              : "text-gray-700 hover:bg-gray-100"
+        }`}
+      >
+        <Icon className="w-[18px] h-[18px]" />
+        <span
+          role="tooltip"
+          className="pointer-events-none opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity absolute left-full ml-2.5 px-2.5 py-1 rounded-lg bg-gray-900 text-white text-xs font-bold whitespace-nowrap shadow-lg z-50"
+        >
+          {item.label}
+        </span>
+      </Link>
+    );
+  };
 
   return (
-    <aside className="h-full lg:h-screen w-full lg:w-64 bg-white border-l border-gray-200 flex flex-col shadow-sm lg:sticky lg:top-0">
-      {/* Logo */}
-      <div className="p-4 border-b border-gray-200 flex items-center justify-between gap-2">
-        <Link
-          href="/admin"
-          onClick={() => onNavigate?.()}
-          className="flex items-center gap-3 min-w-0"
-        >
-          <Image
-            src="/images/logo.png"
-            alt="مستر خالد مرسي"
-            width={56}
-            height={56}
-            className="object-contain flex-shrink-0"
-          />
-          <div className="min-w-0">
-            <h2 className="font-bold text-gray-900 truncate">مستر خالد مرسي</h2>
-            <p className="text-xs text-gray-500">لوحة التحكم</p>
-          </div>
-        </Link>
-        {onClose && (
+    <aside
+      aria-label="القائمة الإدارية"
+      className="h-full lg:h-screen w-full bg-white border-r border-gray-200 flex flex-col shadow-sm lg:sticky lg:top-0"
+    >
+      {/* Compact Header */}
+      <div
+        className={`h-14 border-b border-gray-100 flex items-center flex-shrink-0 ${
+          isCompactRail ? "justify-center px-2" : "justify-between px-3.5"
+        }`}
+      >
+        {!isCompactRail && (
+          <Link
+            href="/admin"
+            onClick={() => onNavigate?.()}
+            className="flex items-center gap-2.5 min-w-0"
+          >
+            <Image
+              src="/images/logo.png"
+              alt="مستر خالد مرسي"
+              width={32}
+              height={32}
+              className="object-contain flex-shrink-0"
+            />
+            <div className="min-w-0">
+              <h2 className="font-bold text-sm text-gray-900 truncate">
+                مستر خالد مرسي
+              </h2>
+              <p className="text-[11px] text-gray-500">لوحة التحكم</p>
+            </div>
+          </Link>
+        )}
+
+        {onClose ? (
           <button
             type="button"
             onClick={onClose}
@@ -228,78 +239,138 @@ export default function Sidebar({ onClose, onNavigate }: SidebarProps) {
           >
             <X className="w-5 h-5" />
           </button>
-        )}
+        ) : onToggleCompactRail ? (
+          <button
+            type="button"
+            onClick={onToggleCompactRail}
+            className="p-2 rounded-xl text-gray-500 hover:text-[#1B9AAA] hover:bg-[#1B9AAA]/10 transition-colors flex-shrink-0"
+            title={isCompactRail ? "توسيع القائمة" : "تصغير لشريط أيقونات"}
+            aria-label={isCompactRail ? "توسيع القائمة" : "تصغير لشريط أيقونات"}
+          >
+            {isCompactRail ? (
+              <PanelLeftOpen className="w-5 h-5" />
+            ) : (
+              <PanelLeftClose className="w-5 h-5" />
+            )}
+          </button>
+        ) : null}
       </div>
 
       {/* Navigation */}
-      <nav className="flex-1 p-4 overflow-y-auto">
-        <ul className="space-y-2">
-          {navItems.map((item) => {
-            const isActive =
-              item.href === "/admin"
-                ? pathname === "/admin"
-                : pathname.startsWith(item.href)
-            return (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  onClick={() => onNavigate?.()}
-                  className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
-                    isActive
-                      ? "bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white shadow-lg"
-                      : "text-gray-700 hover:bg-gray-100"
+      <nav
+        className={`flex-1 ${
+          isCompactRail
+            ? "overflow-visible px-2 py-3 space-y-1.5"
+            : "overflow-y-auto px-3 py-3 space-y-3.5"
+        }`}
+      >
+        {isCompactRail ? (
+          <>
+            <div className="space-y-1">
+              {DAILY_ITEMS.map((item) => renderRailIconLink(item))}
+              {STUDENT_ITEMS.map((item) => renderRailIconLink(item))}
+            </div>
+            <div className="pt-1.5 border-t border-gray-100 space-y-1">
+              {SECONDARY_ITEMS.map((item) => renderRailIconLink(item, true))}
+            </div>
+          </>
+        ) : (
+          <>
+            {/* Group 1: Daily Work (2x2) */}
+            <div>
+              <div className="px-1 mb-1.5 text-[11px] font-bold text-gray-400">
+                الشغل اليومي
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {DAILY_ITEMS.map((item) => renderTileCard(item))}
+              </div>
+            </div>
+
+            {/* Group 2: Students (2x1) */}
+            <div>
+              <div className="px-1 mb-1.5 text-[11px] font-bold text-gray-400">
+                الطلاب
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                {STUDENT_ITEMS.map((item) => renderTileCard(item))}
+              </div>
+            </div>
+
+            {/* Group 3: Collapsible Curriculum & Files (2x2 when expanded) */}
+            <div className="pt-2 border-t border-gray-100">
+              <button
+                type="button"
+                onClick={() => setManualSecondaryOpen(!secondaryOpen)}
+                aria-expanded={secondaryOpen}
+                aria-controls="admin-secondary-nav"
+                className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-bold transition-colors ${
+                  isInSecondaryGroup
+                    ? "bg-[#1B9AAA]/10 text-[#1B9AAA]"
+                    : "bg-gray-50 text-gray-600 hover:bg-gray-100"
+                }`}
+              >
+                <span className="flex items-center gap-2">
+                  <FolderKanban className="w-4 h-4" />
+                  <span>المنهج والملفات</span>
+                  <span className="text-[10px] px-1.5 py-0.5 rounded-full bg-white text-gray-500 border border-gray-200">
+                    {SECONDARY_ITEMS.length}
+                  </span>
+                </span>
+                <ChevronDown
+                  className={`w-4 h-4 transition-transform duration-200 ${
+                    secondaryOpen ? "rotate-180" : ""
                   }`}
+                />
+              </button>
+
+              {secondaryOpen && (
+                <div
+                  id="admin-secondary-nav"
+                  className="mt-2 p-2 rounded-2xl bg-gray-50/70 border border-gray-100 grid grid-cols-2 gap-2"
                 >
-                  {item.icon}
-                  <span className="font-semibold">{item.label}</span>
-                </Link>
-              </li>
-            )
-          })}
-        </ul>
+                  {SECONDARY_ITEMS.map((item) => renderTileCard(item, true))}
+                </div>
+              )}
+            </div>
+          </>
+        )}
       </nav>
 
-      {/* Footer Actions */}
-      <div className="p-4 border-t border-gray-200 space-y-2">
-        <Link
-          href="/"
-          className="flex items-center gap-3 px-4 py-3 rounded-xl text-gray-700 hover:bg-gray-100 transition-all duration-200 w-full"
+      {/* Compact Single-Row Footer */}
+      <div className="p-2.5 border-t border-gray-100 flex-shrink-0">
+        <div
+          className={`flex items-center gap-1.5 ${
+            isCompactRail ? "flex-col" : ""
+          }`}
         >
-          <svg
-            className="w-6 h-6"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+          <Link
+            href="/"
+            title="الصفحة الرئيسية للموقع"
+            aria-label="الصفحة الرئيسية للموقع"
+            className={`flex items-center justify-center gap-1.5 rounded-xl bg-gray-100 hover:bg-gray-200 text-gray-700 text-xs font-bold transition-colors ${
+              isCompactRail ? "w-10 h-10" : "flex-1 py-2 px-2"
+            }`}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"
-            />
-          </svg>
-          <span className="font-semibold">الصفحة الرئيسية</span>
-        </Link>
-        <button
-          onClick={handleSignOut}
-          className="flex items-center gap-3 px-4 py-3 rounded-xl text-red-600 hover:bg-red-50 transition-all duration-200 w-full"
-        >
-          <svg
-            className="w-6 h-6"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
+            <Home className="w-4 h-4" />
+            {!isCompactRail && <span>الموقع</span>}
+          </Link>
+          <button
+            type="button"
+            onClick={handleSignOut}
+            disabled={isSigningOut}
+            title="تسجيل الخروج"
+            aria-label="تسجيل الخروج"
+            className={`flex items-center justify-center gap-1.5 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 text-xs font-bold transition-colors disabled:opacity-50 ${
+              isCompactRail ? "w-10 h-10" : "flex-1 py-2 px-2"
+            }`}
           >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth={2}
-              d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"
-            />
-          </svg>
-          <span className="font-semibold">تسجيل الخروج</span>
-        </button>
+            <LogOut className="w-4 h-4" />
+            {!isCompactRail && (
+              <span>{isSigningOut ? "جاري الخروج..." : "خروج"}</span>
+            )}
+          </button>
+        </div>
       </div>
     </aside>
-  )
+  );
 }

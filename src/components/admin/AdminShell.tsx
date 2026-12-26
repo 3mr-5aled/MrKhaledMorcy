@@ -1,9 +1,36 @@
 "use client";
 
 import Sidebar from "@/components/admin/Sidebar";
-import { Menu, PanelRightOpen } from "lucide-react";
+import { Menu } from "lucide-react";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useCallback, useState, useSyncExternalStore } from "react";
+
+const MINI_RAIL_STORAGE_KEY = "admin_sidebar_mini_rail";
+const MINI_RAIL_CHANGE_EVENT = "admin-sidebar-mini-rail-change";
+
+function subscribeMiniRail(onStoreChange: () => void) {
+  const handleStorage = (e: StorageEvent) => {
+    if (e.key === MINI_RAIL_STORAGE_KEY) onStoreChange();
+  };
+  window.addEventListener("storage", handleStorage);
+  window.addEventListener(MINI_RAIL_CHANGE_EVENT, onStoreChange);
+  return () => {
+    window.removeEventListener("storage", handleStorage);
+    window.removeEventListener(MINI_RAIL_CHANGE_EVENT, onStoreChange);
+  };
+}
+
+function getMiniRailSnapshot(): boolean {
+  try {
+    return window.localStorage.getItem(MINI_RAIL_STORAGE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function getMiniRailServerSnapshot(): boolean {
+  return false;
+}
 
 export default function AdminShell({
   children,
@@ -11,8 +38,23 @@ export default function AdminShell({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
-  const [desktopOpen, setDesktopOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const isCompactRail = useSyncExternalStore(
+    subscribeMiniRail,
+    getMiniRailSnapshot,
+    getMiniRailServerSnapshot,
+  );
+
+  const toggleCompactRail = useCallback(() => {
+    try {
+      const next = !getMiniRailSnapshot();
+      window.localStorage.setItem(MINI_RAIL_STORAGE_KEY, next ? "1" : "0");
+      window.dispatchEvent(new Event(MINI_RAIL_CHANGE_EVENT));
+    } catch {
+      // Ignore storage quota/private-mode errors
+    }
+  }, []);
 
   const isFullscreenAdminRoute = Boolean(
     pathname?.match(/^\/admin\/quizzes\/[^\/]+\/preview$/),
@@ -56,32 +98,20 @@ export default function AdminShell({
         </div>
       )}
 
-      {/* Desktop Collapsible Sidebar */}
+      {/* Desktop Categorized Tile Sidebar / Mini Icon Rail */}
       <div
         className={`hidden lg:block flex-shrink-0 transition-all duration-200 ${
-          desktopOpen ? "w-64" : "w-0 overflow-hidden"
+          isCompactRail ? "w-[72px]" : "w-[248px]"
         }`}
       >
-        <Sidebar onClose={() => setDesktopOpen(false)} />
+        <Sidebar
+          isCompactRail={isCompactRail}
+          onToggleCompactRail={toggleCompactRail}
+        />
       </div>
 
       {/* Main Content */}
-      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">
-        {!desktopOpen && (
-          <div className="hidden lg:flex mb-4">
-            <button
-              type="button"
-              onClick={() => setDesktopOpen(true)}
-              className="inline-flex items-center gap-2 px-3.5 py-2 bg-white border border-gray-200 rounded-xl text-sm font-bold text-gray-700 hover:border-[#1B9AAA] hover:text-[#1B9AAA] shadow-sm transition-all"
-              title="إظهار القائمة الجانبية"
-            >
-              <PanelRightOpen className="w-4 h-4" />
-              <span>إظهار القائمة</span>
-            </button>
-          </div>
-        )}
-        {children}
-      </main>
+      <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-8">{children}</main>
     </div>
   );
 }
