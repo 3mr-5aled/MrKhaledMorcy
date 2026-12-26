@@ -513,7 +513,7 @@ export default async function AdminDashboard() {
             <span>اختبار جديد</span>
           </Link>
           <Link
-            href="/admin/answers"
+            href="/admin/answers/new"
             className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-2xl bg-white border border-gray-200 text-[#1A1A1A] text-sm font-bold hover:border-[#EF476F] hover:text-[#EF476F] transition-colors"
           >
             <UploadCloud className="w-4 h-4 text-[#EF476F]" />

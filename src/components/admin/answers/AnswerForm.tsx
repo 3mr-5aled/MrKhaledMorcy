@@ -1,90 +1,214 @@
 "use client";
 
-import React, { useState } from "react";
-import Image from "next/image";
-import DatePicker from "react-datepicker";
-import "react-datepicker/dist/react-datepicker.css";
+import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
+import { PreviewModal } from "@/components/admin/answers/PreviewModal";
+import { useAnswerEditor } from "@/hooks/useAnswerEditor";
+import { getTimeRemaining } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { openSafeExternalUrl } from "@/lib/urlSafety";
-import type { Answer, AnswerFormData, Grade, Lesson, Unit } from "@/types/entities";
+import type { AnswerFormData } from "@/types/entities";
+import {
+  ArrowRight,
+  Check,
+  Copy,
+  Eye,
+  EyeOff,
+  Globe,
+  Loader2,
+  Save,
+  Trash2,
+} from "lucide-react";
+import Image from "next/image";
+import Link from "next/link";
+import React, { useState } from "react";
+import DatePicker from "react-datepicker";
+import "react-datepicker/dist/react-datepicker.css";
 
 interface AnswerFormProps {
-  formData: AnswerFormData;
-  setFormData: (updater: (prev: AnswerFormData) => AnswerFormData) => void;
-  editingAnswer: Answer | null;
-  grades: Grade[];
-  units: Unit[];
-  lessons: Lesson[];
-  selectedGrade: string;
-  selectedUnit: string;
-  uploadProgress: number;
-  onGradeChange: (gradeId: string) => void;
-  onUnitChange: (unitId: string) => void;
-  onFileUpload: (file: File) => void;
-  onSubmit: (e: React.FormEvent) => void;
-  onClose: () => void;
-  getYouTubeEmbedUrl: (url: string) => string;
+  answerId?: string;
 }
 
-export default function AnswerForm({
-  formData,
-  setFormData,
-  editingAnswer,
-  grades,
-  units,
-  lessons,
-  selectedGrade,
-  selectedUnit,
-  uploadProgress,
-  onGradeChange,
-  onUnitChange,
-  onFileUpload,
-  onSubmit,
-  onClose,
-  getYouTubeEmbedUrl,
-}: AnswerFormProps) {
+export default function AnswerForm({ answerId }: AnswerFormProps) {
+  const {
+    editingAnswer,
+    grades,
+    units,
+    lessons,
+    formData,
+    setFormData,
+    selectedGrade,
+    selectedUnit,
+    isLoading,
+    isSaving,
+    isDeleting,
+    uploadProgress,
+    copiedLink,
+    getYouTubeEmbedUrl,
+    handleGradeChange: onGradeChange,
+    handleUnitChange: onUnitChange,
+    handleFileUpload: onFileUpload,
+    handleSubmit: onSubmit,
+    handlePublishNow,
+    handleUnpublish,
+    handleCopyLink,
+    handleDeleteAnswer,
+  } = useAnswerEditor(answerId);
+
   const [imageLightbox, setImageLightbox] = useState<{
     show: boolean;
     imagePath: string;
   }>({ show: false, imagePath: "" });
+  const [showPreview, setShowPreview] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+
+  if (isLoading) {
+    return (
+      <div className="flex items-center justify-center py-20">
+        <Loader2 className="w-8 h-8 animate-spin text-[#1B9AAA]" />
+      </div>
+    );
+  }
+
+  const canPreview =
+    (formData.type === "PDF" && Boolean(formData.url)) ||
+    (formData.type === "IMAGE" &&
+      (formData.images.length > 0 || Boolean(formData.url))) ||
+    (formData.type === "YOUTUBE" && Boolean(getYouTubeEmbedUrl(formData.url)));
+
+  const renderStatusBadge = () => {
+    if (formData.status === "PUBLISHED") {
+      return formData.isVisible ? (
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#06D6A0]/15 text-emerald-800">
+          منشور
+        </span>
+      ) : (
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700">
+          منشور (مخفي)
+        </span>
+      );
+    }
+    if (formData.status === "SCHEDULED") {
+      const remaining = formData.publishAt
+        ? getTimeRemaining(formData.publishAt)
+        : "";
+      return (
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FFC43D]/20 text-amber-800">
+          مجدول{remaining ? ` (${remaining})` : ""}
+        </span>
+      );
+    }
+    return (
+      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-600">
+        مسودة (غير منشور)
+      </span>
+    );
+  };
 
   return (
     <>
-      <div
-        className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm p-4"
-        onClick={onClose}
-      >
-        <div
-          className="w-full max-w-3xl max-h-[90vh] overflow-y-auto rounded-2xl bg-white shadow-2xl"
-          onClick={(e) => e.stopPropagation()}
-        >
-          <div className="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 rounded-t-2xl z-10">
-            <div className="flex items-center justify-between">
-              <h2 className="text-2xl font-bold text-gray-900">
-                {editingAnswer ? "تعديل الإجابة" : "إضافة إجابة جديدة"}
-              </h2>
-              <button
-                type="button"
-                onClick={onClose}
-                className="text-gray-400 hover:text-gray-600 transition-colors"
-              >
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M6 18L18 6M6 6l12 12"
-                  />
-                </svg>
-              </button>
+      <div className="space-y-6 pb-16">
+        {/* Top Action Bar (matches QuizBuilder visual language) */}
+        <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-gray-100 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex items-center gap-3 min-w-0">
+            <Link
+              href="/admin/answers"
+              className="p-2.5 rounded-xl border border-gray-200 text-gray-600 hover:bg-gray-50 flex-shrink-0 transition-colors"
+              aria-label="العودة إلى قائمة الإجابات"
+            >
+              <ArrowRight className="w-5 h-5" />
+            </Link>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h1 className="text-lg sm:text-2xl font-bold text-gray-900">
+                  {answerId ? "تعديل الإجابة" : "إضافة إجابة جديدة"}
+                </h1>
+                {renderStatusBadge()}
+              </div>
+              {formData.title.trim() && (
+                <p className="text-xs sm:text-sm text-gray-500 truncate mt-0.5">
+                  {formData.title}
+                </p>
+              )}
             </div>
           </div>
-          <form onSubmit={onSubmit} className="p-6 space-y-6">
+
+          {/* Color-coded Action Buttons */}
+          <div className="flex flex-wrap items-center gap-2.5">
+            {canPreview && (
+              <button
+                type="button"
+                onClick={() => setShowPreview(true)}
+                className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/35 flex items-center gap-2 transition-colors"
+              >
+                <Eye className="w-4 h-4" />
+                <span>معاينة</span>
+              </button>
+            )}
+
+            {answerId && (
+              <button
+                type="button"
+                onClick={handleCopyLink}
+                className={`px-4 py-2.5 rounded-xl text-sm font-bold border flex items-center gap-2 transition-colors ${
+                  copiedLink
+                    ? "bg-[#06D6A0]/15 text-emerald-800 border-[#06D6A0]/40"
+                    : "bg-[#EF476F]/10 text-[#EF476F] border-[#EF476F]/30 hover:bg-[#EF476F]/20"
+                }`}
+              >
+                {copiedLink ? (
+                  <Check className="w-4 h-4 text-[#06D6A0]" />
+                ) : (
+                  <Copy className="w-4 h-4" />
+                )}
+                <span>{copiedLink ? "تم النسخ" : "نسخ الرابط"}</span>
+              </button>
+            )}
+
+            <button
+              type="submit"
+              form="answer-editor-form"
+              disabled={isSaving}
+              className="px-5 py-2.5 border-2 border-[#1B9AAA] text-[#1B9AAA] rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/5 flex items-center gap-2 transition-all disabled:opacity-60"
+            >
+              {isSaving ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              <span>{answerId ? "حفظ التعديلات" : "حفظ"}</span>
+            </button>
+
+            {formData.status !== "PUBLISHED" || !formData.isVisible ? (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handlePublishNow}
+                className="px-5 py-2.5 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl text-sm font-bold hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-60"
+              >
+                <Globe className="w-4 h-4" />
+                <span>نشر الآن</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={isSaving}
+                onClick={handleUnpublish}
+                className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-all flex items-center gap-2 disabled:opacity-60"
+              >
+                <EyeOff className="w-4 h-4" />
+                <span>إيقاف النشر</span>
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Full-Page Form Card */}
+        <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
+          <form
+            id="answer-editor-form"
+            onSubmit={onSubmit}
+            className="p-6 space-y-6"
+          >
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="block text-sm font-semibold text-gray-700 mb-2">
@@ -915,24 +1039,73 @@ export default function AnswerForm({
               </div>
             </div>
 
-            <div className="sticky bottom-0 bg-gray-50 px-6 py-4 border-t border-gray-200 rounded-b-2xl flex gap-3 -mx-6 -mb-6">
-              <button
-                type="submit"
-                className="flex-1 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all"
-              >
-                {editingAnswer ? "تحديث الإجابة" : "حفظ الإجابة"}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                className="px-6 py-3 bg-white border-2 border-gray-300 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
-              >
-                إلغاء
-              </button>
+            <div className="pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <button
+                  type="submit"
+                  disabled={isSaving}
+                  className="bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-7 py-3 rounded-xl font-bold hover:shadow-lg transition-all inline-flex items-center gap-2 disabled:opacity-60"
+                >
+                  {isSaving ? (
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                  ) : (
+                    <Save className="w-4 h-4" />
+                  )}
+                  <span>{answerId ? "تحديث الإجابة" : "حفظ الإجابة"}</span>
+                </button>
+                <Link
+                  href="/admin/answers"
+                  className="px-6 py-3 bg-white border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
+                >
+                  رجوع للقائمة
+                </Link>
+              </div>
+
+              {answerId && (
+                <button
+                  type="button"
+                  onClick={() => setShowDeleteConfirm(true)}
+                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white text-sm font-bold transition-colors"
+                >
+                  <Trash2 className="w-4 h-4" />
+                  <span>حذف الإجابة</span>
+                </button>
+              )}
             </div>
           </form>
         </div>
       </div>
+
+      {/* Answer Content Preview Modal */}
+      {showPreview && (
+        <PreviewModal
+          state={{
+            show: true,
+            type: formData.type,
+            url: formData.url || "",
+            images: formData.images || [],
+            title: formData.title || "معاينة الإجابة",
+          }}
+          onClose={() => setShowPreview(false)}
+          getYouTubeEmbedUrl={getYouTubeEmbedUrl}
+        />
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {showDeleteConfirm && (
+        <ConfirmDeleteDialog
+          title="حذف الإجابة نهائياً؟"
+          description="سيتم حذف هذه الإجابة والملفات المرتبطة بها نهائياً ولا يمكن التراجع عن هذا الإجراء."
+          details={[
+            { label: "العنوان", value: formData.title || "إجابة بدون عنوان" },
+            { label: "النوع", value: formData.type },
+          ]}
+          confirmLabel="احذف الإجابة"
+          isDeleting={isDeleting}
+          onConfirm={handleDeleteAnswer}
+          onCancel={() => setShowDeleteConfirm(false)}
+        />
+      )}
 
       {/* Image Lightbox Modal */}
       {imageLightbox.show && (
