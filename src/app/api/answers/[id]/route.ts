@@ -149,45 +149,6 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
       return apiError("الإجابة غير موجودة", 404);
     }
 
-    // If URL is being updated and it's a file, version the old file
-    if (
-      validatedData.url &&
-      oldAnswer.url !== validatedData.url &&
-      (oldAnswer.type === "PDF" || oldAnswer.type === "IMAGE")
-    ) {
-      await deleteMediaAsset(oldAnswer.url, {
-        userId: session.user.id,
-        changeReason: "File replaced with new upload",
-      });
-    }
-
-    // Check for removed images in the images array and mark them as orphaned
-    if (validatedData.images && oldAnswer.images) {
-      const removedImages = oldAnswer.images.filter(
-        (img) => !validatedData.images?.includes(img),
-      );
-      for (const removedImage of removedImages) {
-        await deleteMediaAsset(removedImage, {
-          userId: session.user.id,
-          changeReason: "Image removed from answer",
-        });
-      }
-    }
-
-    // Check for removed thumbnails
-    if (validatedData.thumbnails && oldAnswer.thumbnails) {
-      const removedThumbnails = oldAnswer.thumbnails.filter(
-        (thumb) => !validatedData.thumbnails?.includes(thumb),
-      );
-      for (const removedThumbnail of removedThumbnails) {
-        await deleteMediaAsset(removedThumbnail, {
-          userId: session.user.id,
-          changeReason: "Thumbnail removed from answer",
-          deleteThumbnail: false,
-        });
-      }
-    }
-
     const publish = resolveUpdatePublishState({
       current: { status: oldAnswer.status, publishAt: oldAnswer.publishAt },
       next: {
@@ -209,6 +170,7 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
       },
     );
 
+    // Commit DB update before mutating/deleting storage objects so DB failures never orphan live links
     const answer = await db.answer.update({
       where: { id },
       data: {
@@ -237,6 +199,48 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
         grade: true,
       },
     });
+
+    // Best-effort post-commit cleanup of replaced/removed storage assets
+    try {
+      if (
+        validatedData.url !== undefined &&
+        oldAnswer.url &&
+        oldAnswer.url !== validatedData.url &&
+        (oldAnswer.type === "PDF" || oldAnswer.type === "IMAGE")
+      ) {
+        await deleteMediaAsset(oldAnswer.url, {
+          userId: session.user.id,
+          changeReason: "File replaced with new upload",
+        });
+      }
+
+      if (validatedData.images && oldAnswer.images) {
+        const removedImages = oldAnswer.images.filter(
+          (img) => !validatedData.images?.includes(img),
+        );
+        for (const removedImage of removedImages) {
+          await deleteMediaAsset(removedImage, {
+            userId: session.user.id,
+            changeReason: "Image removed from answer",
+          });
+        }
+      }
+
+      if (validatedData.thumbnails && oldAnswer.thumbnails) {
+        const removedThumbnails = oldAnswer.thumbnails.filter(
+          (thumb) => !validatedData.thumbnails?.includes(thumb),
+        );
+        for (const removedThumbnail of removedThumbnails) {
+          await deleteMediaAsset(removedThumbnail, {
+            userId: session.user.id,
+            changeReason: "Thumbnail removed from answer",
+            deleteThumbnail: false,
+          });
+        }
+      }
+    } catch (cleanupError) {
+      console.error("Post-update answer media cleanup error:", cleanupError);
+    }
 
     // Log activity (only if not just updating order)
     if (
@@ -277,39 +281,41 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
       return apiError("الإجابة غير موجودة", 404);
     }
 
-    // Version and delete file if it's a PDF or IMAGE
-    if (answer.type === "PDF" && answer.url) {
-      await deleteMediaAsset(answer.url, {
-        userId: session.user.id,
-        changeReason: "Answer deleted",
-      });
-    }
-
-    // Version and delete all images if type is IMAGE
-    if (answer.type === "IMAGE" && answer.images && answer.images.length > 0) {
-      for (const imagePath of answer.images) {
-        await deleteMediaAsset(imagePath, {
-          userId: session.user.id,
-          changeReason: "Answer deleted",
-        });
-      }
-    }
-
-    // Version and delete any explicit thumbnails if they exist
-    if (answer.thumbnails && answer.thumbnails.length > 0) {
-      for (const thumbnailPath of answer.thumbnails) {
-        await deleteMediaAsset(thumbnailPath, {
-          userId: session.user.id,
-          changeReason: "Answer deleted",
-          deleteThumbnail: false,
-        });
-      }
-    }
-
-    // Delete from database
+    // Delete from database first so DB errors never orphan live links
     await db.answer.delete({
       where: { id },
     });
+
+    // Best-effort post-commit storage cleanup
+    try {
+      if (answer.type === "PDF" && answer.url) {
+        await deleteMediaAsset(answer.url, {
+          userId: session.user.id,
+          changeReason: "Answer deleted",
+        });
+      }
+
+      if (answer.type === "IMAGE" && answer.images && answer.images.length > 0) {
+        for (const imagePath of answer.images) {
+          await deleteMediaAsset(imagePath, {
+            userId: session.user.id,
+            changeReason: "Answer deleted",
+          });
+        }
+      }
+
+      if (answer.thumbnails && answer.thumbnails.length > 0) {
+        for (const thumbnailPath of answer.thumbnails) {
+          await deleteMediaAsset(thumbnailPath, {
+            userId: session.user.id,
+            changeReason: "Answer deleted",
+            deleteThumbnail: false,
+          });
+        }
+      }
+    } catch (cleanupError) {
+      console.error("Post-delete answer media cleanup error:", cleanupError);
+    }
 
     // Log activity
     await logActivity({

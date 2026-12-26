@@ -7,6 +7,7 @@ import {
   withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
+import { invalidateQuizPublicCache } from "@/lib/publicQuizCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -115,6 +116,7 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
     await db.unit.delete({
       where: { id },
     });
+    invalidateQuizPublicCache();
 
     // Log activity
     await logActivity({

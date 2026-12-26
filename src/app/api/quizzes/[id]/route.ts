@@ -15,6 +15,7 @@ import {
 } from "@/lib/contentPublishing";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { deleteMediaAsset } from "@/lib/mediaLifecycle";
 import {
   invalidateQuizPublicCache,
   PRIVATE_NO_STORE_HEADERS,
@@ -274,13 +275,51 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (_request, { params }, session) => {
     const { id } = await params;
 
-    const quiz = await db.quiz.findUnique({ where: { id } });
+    const quiz = await db.quiz.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        sections: { select: { passageImage: true } },
+        questions: { select: { imageUrl: true, options: true } },
+      },
+    });
     if (!quiz) {
       return apiError("الاختبار غير موجود", 404);
     }
 
+    const mediaPaths = new Set<string>();
+    for (const sec of quiz.sections) {
+      if (sec.passageImage) mediaPaths.add(sec.passageImage);
+    }
+    for (const q of quiz.questions) {
+      if (q.imageUrl) mediaPaths.add(q.imageUrl);
+      if (Array.isArray(q.options)) {
+        for (const opt of q.options as Array<{ imageUrl?: string | null }>) {
+          if (opt?.imageUrl) mediaPaths.add(opt.imageUrl);
+        }
+      }
+    }
+
     await db.quiz.delete({ where: { id } });
     invalidateQuizPublicCache(id);
+
+    // Best-effort post-commit cleanup of quiz media assets
+    if (mediaPaths.size > 0) {
+      for (const mediaPath of mediaPaths) {
+        try {
+          await deleteMediaAsset(mediaPath, {
+            userId: session.user.id,
+            changeReason: "Quiz deleted",
+          });
+        } catch (cleanupError) {
+          console.error(
+            `Post-delete quiz media cleanup error (${mediaPath}):`,
+            cleanupError,
+          );
+        }
+      }
+    }
 
     await logActivity({
       action: "DELETE",

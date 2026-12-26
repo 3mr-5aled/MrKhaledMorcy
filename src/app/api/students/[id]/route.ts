@@ -80,6 +80,14 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
     if (!bodyResult.ok) return bodyResult.response;
     const validatedData = studentUpdateSchema.parse(bodyResult.data);
 
+    const oldStudent = await db.student.findUnique({
+      where: { id },
+      select: { image: true },
+    });
+    if (!oldStudent) {
+      return apiError("الطالب غير موجود", 404);
+    }
+
     const student = await db.student.update({
       where: { id },
       data: validatedData,
@@ -95,6 +103,22 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
         },
       },
     });
+
+    // Best-effort post-commit cleanup when student photo is replaced or cleared
+    if (
+      validatedData.image !== undefined &&
+      oldStudent.image &&
+      oldStudent.image !== validatedData.image
+    ) {
+      try {
+        await deleteMediaAsset(oldStudent.image, {
+          userId: session.user.id,
+          changeReason: "Student image replaced",
+        });
+      } catch (cleanupError) {
+        console.error("Post-update student image cleanup error:", cleanupError);
+      }
+    }
 
     // Log activity
     await logActivity({
@@ -124,17 +148,21 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
       return apiError("الطالب غير موجود", 404);
     }
 
-    // Version and delete student image (and derived thumbnail) if it exists
-    if (student.image) {
-      await deleteMediaAsset(student.image, {
-        userId: session.user.id,
-        changeReason: "Student deleted",
-      });
-    }
-
     await db.student.delete({
       where: { id },
     });
+
+    // Best-effort post-commit cleanup of student image (and derived thumbnail)
+    if (student.image) {
+      try {
+        await deleteMediaAsset(student.image, {
+          userId: session.user.id,
+          changeReason: "Student deleted",
+        });
+      } catch (cleanupError) {
+        console.error("Post-delete student image cleanup error:", cleanupError);
+      }
+    }
 
     // Log activity
     await logActivity({

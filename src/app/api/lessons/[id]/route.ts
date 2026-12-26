@@ -9,7 +9,10 @@ import {
   withAdminGuard,
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
-import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
+import {
+  invalidateQuizPublicCache,
+  PRIVATE_NO_STORE_HEADERS,
+} from "@/lib/publicQuizCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -116,6 +119,7 @@ export const DELETE = withAdminGuard<{ params: Promise<{ id: string }> }>(
     await db.lesson.delete({
       where: { id },
     });
+    invalidateQuizPublicCache();
 
     // Log activity
     await logActivity({

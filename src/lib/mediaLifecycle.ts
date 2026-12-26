@@ -404,7 +404,13 @@ export function createSupabaseStorageAdapter(
         .filter((k): k is string => Boolean(k));
       if (normalized.length === 0) return;
       const supabase = getSupabaseClient();
-      await supabase.storage.from(bucket).remove(normalized);
+      const { error } = await supabase.storage.from(bucket).remove(normalized);
+      if (error) {
+        console.error(
+          `[Supabase Storage] Failed to remove ${normalized.length} object(s):`,
+          error.message,
+        );
+      }
     },
     async exists(key) {
       const normalized = normalizeStorageKey(key);
