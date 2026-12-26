@@ -1,22 +1,35 @@
 "use client";
 
 import ConfirmDeleteDialog from "@/components/admin/participants/ConfirmDeleteDialog";
-import { PreviewModal } from "@/components/admin/answers/PreviewModal";
+import { StudentAnswerPreviewModal } from "@/components/admin/answers/StudentAnswerPreviewModal";
 import { useAnswerEditor } from "@/hooks/useAnswerEditor";
 import { getTimeRemaining } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { openSafeExternalUrl } from "@/lib/urlSafety";
-import type { AnswerFormData } from "@/types/entities";
+import type { AnswerType, CategoryType } from "@/types/entities";
 import {
   ArrowRight,
+  BookOpen,
+  CalendarClock,
   Check,
+  CheckCircle2,
   Copy,
+  ExternalLink,
   Eye,
   EyeOff,
+  FileEdit,
+  FileText,
   Globe,
+  GraduationCap,
+  Image as ImageIcon,
+  Layers,
+  Link2,
   Loader2,
+  PlayCircle,
   Save,
   Trash2,
+  UploadCloud,
+  X,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -26,6 +39,106 @@ import "react-datepicker/dist/react-datepicker.css";
 
 interface AnswerFormProps {
   answerId?: string;
+}
+
+const ANSWER_TYPES: ReadonlyArray<{
+  key: AnswerType;
+  label: string;
+  hint: string;
+  icon: React.ComponentType<{ className?: string }>;
+  activeClass: string;
+  iconClass: string;
+}> = [
+  {
+    key: "PDF",
+    label: "ملف PDF",
+    hint: "حتى 10MB",
+    icon: FileText,
+    activeClass: "border-[#EF476F] bg-[#EF476F]/8 text-[#EF476F]",
+    iconClass: "bg-[#EF476F]/12 text-[#EF476F]",
+  },
+  {
+    key: "IMAGE",
+    label: "صور متعددة",
+    hint: "JPG / PNG / WEBP",
+    icon: ImageIcon,
+    activeClass: "border-[#1B9AAA] bg-[#1B9AAA]/8 text-[#1B9AAA]",
+    iconClass: "bg-[#1B9AAA]/12 text-[#1B9AAA]",
+  },
+  {
+    key: "YOUTUBE",
+    label: "فيديو يوتيوب",
+    hint: "رابط شرح",
+    icon: PlayCircle,
+    activeClass: "border-[#FFC43D] bg-[#FFC43D]/15 text-amber-800",
+    iconClass: "bg-[#FFC43D]/25 text-amber-700",
+  },
+  {
+    key: "EXTERNAL_LINK",
+    label: "رابط خارجي",
+    hint: "Drive / موقع",
+    icon: Link2,
+    activeClass: "border-[#06D6A0] bg-[#06D6A0]/10 text-emerald-700",
+    iconClass: "bg-[#06D6A0]/15 text-emerald-700",
+  },
+];
+
+const CATEGORY_TYPES: ReadonlyArray<{ key: CategoryType; label: string }> = [
+  { key: "LESSON", label: "إجابة درس" },
+  { key: "UNIT_EXERCISE", label: "تمارين على الوحدة" },
+  { key: "EXAM", label: "امتحان" },
+  { key: "OTHER", label: "أخرى (مخصص)" },
+];
+
+const STATUS_OPTIONS = [
+  {
+    key: "DRAFT" as const,
+    label: "مسودة",
+    sub: "غير ظاهر للطلاب",
+    icon: FileEdit,
+    activeClass: "border-gray-400 bg-gray-100 text-gray-900",
+  },
+  {
+    key: "SCHEDULED" as const,
+    label: "مجدول",
+    sub: "نشر تلقائي بالموعد",
+    icon: CalendarClock,
+    activeClass: "border-[#FFC43D] bg-[#FFC43D]/20 text-amber-900",
+  },
+  {
+    key: "PUBLISHED" as const,
+    label: "منشور",
+    sub: "متاح للطلاب الآن",
+    icon: Globe,
+    activeClass: "border-[#06D6A0] bg-[#06D6A0]/15 text-emerald-800",
+  },
+];
+
+function UploadedThumbnail({
+  thumbnail,
+  fullImage,
+  alt,
+}: {
+  thumbnail?: string;
+  fullImage: string;
+  alt: string;
+}) {
+  const [src, setSrc] = useState(thumbnail || fullImage);
+
+  return (
+    <Image
+      src={src}
+      alt={alt}
+      fill
+      sizes="(max-width: 640px) 50vw, 220px"
+      className="object-cover"
+      onError={() => {
+        if (src !== fullImage) {
+          setSrc(fullImage);
+        }
+      }}
+    />
+  );
 }
 
 export default function AnswerForm({ answerId }: AnswerFormProps) {
@@ -69,20 +182,21 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
     );
   }
 
-  const canPreview =
-    (formData.type === "PDF" && Boolean(formData.url)) ||
-    (formData.type === "IMAGE" &&
-      (formData.images.length > 0 || Boolean(formData.url))) ||
-    (formData.type === "YOUTUBE" && Boolean(getYouTubeEmbedUrl(formData.url)));
+  const isExternalType =
+    formData.type === "EXTERNAL_LINK" || formData.type === "DRIVE";
+  const uploadDisabled = !selectedGrade || !selectedUnit || uploadProgress > 0;
+  const selectedGradeName = grades.find((g) => g.id === selectedGrade)?.name;
+  const selectedUnitName = units.find((u) => u.id === selectedUnit)?.name;
+  const selectedLessonName = lessons.find((l) => l.id === formData.lessonId)?.name;
 
   const renderStatusBadge = () => {
     if (formData.status === "PUBLISHED") {
       return formData.isVisible ? (
-        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#06D6A0]/15 text-emerald-800">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#06D6A0]/15 text-emerald-800">
           منشور
         </span>
       ) : (
-        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-700">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-gray-100 text-gray-700">
           منشور (مخفي)
         </span>
       );
@@ -92,23 +206,83 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
         ? getTimeRemaining(formData.publishAt)
         : "";
       return (
-        <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-[#FFC43D]/20 text-amber-800">
+        <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-[#FFC43D]/25 text-amber-900">
           مجدول{remaining ? ` (${remaining})` : ""}
         </span>
       );
     }
     return (
-      <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-gray-100 text-gray-600">
+      <span className="px-2.5 py-0.5 rounded-full text-xs font-extrabold bg-gray-100 text-gray-600">
         مسودة (غير منشور)
       </span>
     );
   };
 
+  const handleRemovePdf = async () => {
+    const isSavedOnServer = editingAnswer?.url === formData.url;
+    if (isSavedOnServer) {
+      setFormData((prev) => ({ ...prev, url: "" }));
+      showToast.success("تم إزالة الملف (سيُحذف نهائياً عند حفظ التعديلات)");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/upload?path=${encodeURIComponent(formData.url)}`,
+        { method: "DELETE" },
+      );
+
+      if (!response.ok) {
+        throw new Error("فشل حذف الملف");
+      }
+
+      setFormData((prev) => ({ ...prev, url: "" }));
+      showToast.success("تم حذف الملف بنجاح");
+    } catch (error) {
+      console.error("Error deleting file:", error);
+      showToast.error("حدث خطأ أثناء حذف الملف");
+    }
+  };
+
+  const handleRemoveImage = async (imagePath: string, index: number) => {
+    const isSavedOnServer = Boolean(editingAnswer?.images?.includes(imagePath));
+    if (isSavedOnServer) {
+      setFormData((prev) => ({
+        ...prev,
+        images: prev.images.filter((_, i) => i !== index),
+        thumbnails: prev.thumbnails.filter((_, i) => i !== index),
+      }));
+      showToast.success("تم إزالة الصورة (ستُحذف نهائياً عند حفظ التعديلات)");
+      return;
+    }
+
+    try {
+      const response = await fetch(
+        `/api/upload?path=${encodeURIComponent(imagePath)}`,
+        { method: "DELETE" },
+      );
+
+      if (!response.ok) {
+        throw new Error("فشل حذف الصورة");
+      }
+
+      setFormData((prev) => ({
+        ...prev,
+        images: prev.images.filter((_, i) => i !== index),
+        thumbnails: prev.thumbnails.filter((_, i) => i !== index),
+      }));
+      showToast.success("تم حذف الصورة بنجاح");
+    } catch (error) {
+      console.error("Error deleting image:", error);
+      showToast.error("حدث خطأ أثناء حذف الصورة");
+    }
+  };
+
   return (
     <>
-      <div className="space-y-6 pb-16">
-        {/* Top Action Bar (matches QuizBuilder visual language) */}
-        <div className="bg-white rounded-3xl p-4 sm:p-6 shadow-sm border border-gray-100 flex flex-wrap items-center justify-between gap-4">
+      <div className="max-w-4xl mx-auto space-y-5 pb-16">
+        {/* Top Action Bar (color-coded actions matching QuizBuilder) */}
+        <div className="bg-white rounded-3xl p-4 sm:p-5 shadow-sm border border-gray-100 flex flex-wrap items-center justify-between gap-4">
           <div className="flex items-center gap-3 min-w-0">
             <Link
               href="/admin/answers"
@@ -119,7 +293,7 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
             </Link>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h1 className="text-lg sm:text-2xl font-bold text-gray-900">
+                <h1 className="text-lg sm:text-xl font-extrabold text-[#1A1A1A]">
                   {answerId ? "تعديل الإجابة" : "إضافة إجابة جديدة"}
                 </h1>
                 {renderStatusBadge()}
@@ -132,24 +306,22 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
             </div>
           </div>
 
-          {/* Color-coded Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2.5">
-            {canPreview && (
-              <button
-                type="button"
-                onClick={() => setShowPreview(true)}
-                className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/35 flex items-center gap-2 transition-colors"
-              >
-                <Eye className="w-4 h-4" />
-                <span>معاينة</span>
-              </button>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Student-View Live Preview Popup Button */}
+            <button
+              type="button"
+              onClick={() => setShowPreview(true)}
+              className="px-4 py-2.5 bg-[#FFC43D]/20 text-amber-900 border border-[#FFC43D]/50 rounded-xl text-sm font-bold hover:bg-[#FFC43D]/35 inline-flex items-center gap-2 transition-colors"
+            >
+              <Eye className="w-4 h-4" />
+              <span>معاينة</span>
+            </button>
 
             {answerId && (
               <button
                 type="button"
                 onClick={handleCopyLink}
-                className={`px-4 py-2.5 rounded-xl text-sm font-bold border flex items-center gap-2 transition-colors ${
+                className={`px-4 py-2.5 rounded-xl text-sm font-bold border inline-flex items-center gap-2 transition-colors ${
                   copiedLink
                     ? "bg-[#06D6A0]/15 text-emerald-800 border-[#06D6A0]/40"
                     : "bg-[#EF476F]/10 text-[#EF476F] border-[#EF476F]/30 hover:bg-[#EF476F]/20"
@@ -168,7 +340,7 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
               type="submit"
               form="answer-editor-form"
               disabled={isSaving}
-              className="px-5 py-2.5 border-2 border-[#1B9AAA] text-[#1B9AAA] rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/5 flex items-center gap-2 transition-all disabled:opacity-60"
+              className="px-5 py-2.5 border-2 border-[#1B9AAA] text-[#1B9AAA] rounded-xl text-sm font-bold hover:bg-[#1B9AAA]/5 inline-flex items-center gap-2 transition-all disabled:opacity-60"
             >
               {isSaving ? (
                 <Loader2 className="w-4 h-4 animate-spin" />
@@ -183,7 +355,7 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                 type="button"
                 disabled={isSaving}
                 onClick={handlePublishNow}
-                className="px-5 py-2.5 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl text-sm font-bold hover:shadow-lg transition-all flex items-center gap-2 disabled:opacity-60"
+                className="px-5 py-2.5 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl text-sm font-bold hover:shadow-lg transition-all inline-flex items-center gap-2 disabled:opacity-60"
               >
                 <Globe className="w-4 h-4" />
                 <span>نشر الآن</span>
@@ -193,7 +365,7 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                 type="button"
                 disabled={isSaving}
                 onClick={handleUnpublish}
-                className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-all flex items-center gap-2 disabled:opacity-60"
+                className="px-4 py-2.5 bg-gray-100 text-gray-700 rounded-xl text-sm font-bold hover:bg-gray-200 transition-all inline-flex items-center gap-2 disabled:opacity-60"
               >
                 <EyeOff className="w-4 h-4" />
                 <span>إيقاف النشر</span>
@@ -202,78 +374,159 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
           </div>
         </div>
 
-        {/* Full-Page Form Card */}
-        <div className="bg-white rounded-3xl border border-gray-100 shadow-sm overflow-hidden">
-          <form
-            id="answer-editor-form"
-            onSubmit={onSubmit}
-            className="p-6 space-y-6"
-          >
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        {/* 4-Step Structured Form */}
+        <form
+          id="answer-editor-form"
+          onSubmit={onSubmit}
+          className="space-y-5"
+        >
+          {/* Step 1: Basics */}
+          <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-4">
+            <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
+              <span className="w-8 h-8 rounded-full bg-[#1B9AAA] text-white font-extrabold text-sm flex items-center justify-center flex-shrink-0">
+                1
+              </span>
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  العنوان
+                <h2 className="font-extrabold text-[#1A1A1A] text-base">
+                  البيانات الأساسية
+                </h2>
+                <p className="text-xs text-gray-500">
+                  العنوان والوصف الذي سيراه الطالب داخل بطاقة الإجابة
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-4">
+              <div>
+                <label
+                  htmlFor="answer-title"
+                  className="block text-xs font-extrabold text-gray-700 mb-1.5"
+                >
+                  عنوان الإجابة *
                 </label>
                 <input
+                  id="answer-title"
                   type="text"
                   value={formData.title}
                   onChange={(e) =>
                     setFormData((prev) => ({ ...prev, title: e.target.value }))
                   }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
+                  placeholder="مثال: إجابات الدرس الأول — الوحدة الثالثة"
+                  className="w-full px-4 py-3 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-semibold text-[#1A1A1A] focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
                   required
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  نوع الفئة
+                <label
+                  htmlFor="answer-description"
+                  className="block text-xs font-extrabold text-gray-700 mb-1.5"
+                >
+                  الوصف أو ملاحظة للطالب (اختياري)
                 </label>
-                <select
-                  value={formData.categoryType}
+                <textarea
+                  id="answer-description"
+                  rows={2}
+                  value={formData.description}
                   onChange={(e) =>
                     setFormData((prev) => ({
                       ...prev,
-                      categoryType: e.target.value as AnswerFormData["categoryType"],
+                      description: e.target.value,
                     }))
                   }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-                  required
-                >
-                  <option value="LESSON">درس</option>
-                  <option value="UNIT_EXERCISE">تمارين على الوحدة</option>
-                  <option value="EXAM">امتحان</option>
-                  <option value="OTHER">أخرى (مخصص)</option>
-                </select>
+                  placeholder="أي توضيح أو تنبيه يظهر أسفل العنوان في صفحة الإجابات..."
+                  className="w-full px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-sm text-[#1A1A1A] focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
+                />
+              </div>
+            </div>
+          </section>
+
+          {/* Step 2: Curriculum & Category */}
+          <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
+              <span className="w-8 h-8 rounded-full bg-[#06D6A0] text-white font-extrabold text-sm flex items-center justify-center flex-shrink-0">
+                2
+              </span>
+              <div>
+                <h2 className="font-extrabold text-[#1A1A1A] text-base">
+                  الموقع في المنهج والتصنيف
+                </h2>
+                <p className="text-xs text-gray-500">
+                  حدد مكان الإجابة لتصل للطالب الصحيح ويتم حفظ ملفاتها في مجلدها
+                </p>
+              </div>
+            </div>
+
+            {/* Category Pills */}
+            <div className="space-y-2">
+              <span className="block text-xs font-extrabold text-gray-700">
+                نوع التصنيف *
+              </span>
+              <div className="flex flex-wrap gap-2">
+                {CATEGORY_TYPES.map((cat) => {
+                  const active = formData.categoryType === cat.key;
+                  return (
+                    <button
+                      key={cat.key}
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({
+                          ...prev,
+                          categoryType: cat.key,
+                        }))
+                      }
+                      className={`px-4 py-2.5 rounded-xl text-xs font-extrabold border-2 transition-all ${
+                        active
+                          ? "bg-[#06D6A0] text-white border-[#06D6A0] shadow-xs"
+                          : "bg-gray-50 text-gray-700 border-gray-200 hover:bg-white hover:border-gray-300"
+                      }`}
+                    >
+                      {cat.label}
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             {formData.categoryType === "OTHER" && (
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  عنوان مخصص
+              <div className="p-4 rounded-2xl bg-gray-50 border border-gray-200/80 space-y-1.5">
+                <label
+                  htmlFor="answer-custom-title"
+                  className="block text-xs font-extrabold text-gray-700"
+                >
+                  عنوان القسم المخصص
                 </label>
                 <input
+                  id="answer-custom-title"
                   type="text"
                   value={formData.customTitle}
                   onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, customTitle: e.target.value }))
+                    setFormData((prev) => ({
+                      ...prev,
+                      customTitle: e.target.value,
+                    }))
                   }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
                   placeholder="مثال: تمارين على الوحدة 1 و 2 و 3"
+                  className="w-full px-3.5 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-semibold focus:ring-2 focus:ring-[#1B9AAA] outline-none"
                 />
               </div>
             )}
 
+            {/* 3 Tinted Curriculum Selector Cards */}
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  المرحلة الدراسية
+              <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                <label
+                  htmlFor="answer-grade"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-gray-700 mb-2"
+                >
+                  <GraduationCap className="w-4 h-4 text-[#1B9AAA]" />
+                  <span>المرحلة الدراسية *</span>
                 </label>
                 <select
+                  id="answer-grade"
                   value={selectedGrade}
                   onChange={(e) => onGradeChange(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
+                  className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-[#1A1A1A] outline-none focus:ring-2 focus:ring-[#1B9AAA]"
                   required
                 >
                   <option value="">اختر المرحلة</option>
@@ -285,15 +538,20 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  الوحدة
+              <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                <label
+                  htmlFor="answer-unit"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-gray-700 mb-2"
+                >
+                  <Layers className="w-4 h-4 text-[#06D6A0]" />
+                  <span>الوحدة *</span>
                 </label>
                 <select
+                  id="answer-unit"
                   value={selectedUnit}
                   onChange={(e) => onUnitChange(e.target.value)}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
                   disabled={!selectedGrade}
+                  className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-[#1A1A1A] outline-none focus:ring-2 focus:ring-[#1B9AAA] disabled:opacity-50 disabled:bg-gray-100"
                   required
                 >
                   <option value="">اختر الوحدة</option>
@@ -305,19 +563,35 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                 </select>
               </div>
 
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  الدرس
+              <div className="p-3.5 rounded-2xl bg-gray-50 border border-gray-200/80">
+                <label
+                  htmlFor="answer-lesson"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-gray-700 mb-2"
+                >
+                  <BookOpen className="w-4 h-4 text-amber-600" />
+                  <span>
+                    الدرس{" "}
+                    {formData.categoryType === "LESSON" ? "*" : "(اختياري)"}
+                  </span>
                 </label>
                 <select
+                  id="answer-lesson"
                   value={formData.lessonId}
                   onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, lessonId: e.target.value }))
+                    setFormData((prev) => ({
+                      ...prev,
+                      lessonId: e.target.value,
+                    }))
                   }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
                   disabled={!selectedUnit}
+                  required={formData.categoryType === "LESSON"}
+                  className="w-full px-3 py-2.5 bg-white border border-gray-200 rounded-xl text-sm font-semibold text-[#1A1A1A] outline-none focus:ring-2 focus:ring-[#1B9AAA] disabled:opacity-50 disabled:bg-gray-100"
                 >
-                  <option value="">اختر الدرس (اختياري)</option>
+                  <option value="">
+                    {formData.categoryType === "LESSON"
+                      ? "اختر الدرس"
+                      : "اختر الدرس (اختياري)"}
+                  </option>
                   {lessons.map((lesson) => (
                     <option key={lesson.id} value={lesson.id}>
                       {lesson.name}
@@ -326,84 +600,123 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                 </select>
               </div>
             </div>
+          </section>
 
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                نوع الإجابة
-              </label>
-              <select
-                value={formData.type}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    type: e.target.value as AnswerFormData["type"],
-                  }))
-                }
-                className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-                required
-              >
-                <option value="PDF">PDF</option>
-                <option value="IMAGE">صورة</option>
-                <option value="YOUTUBE">فيديو يوتيوب</option>
-                <option value="EXTERNAL_LINK">رابط خارجي</option>
-              </select>
+          {/* Step 3: Content & Type */}
+          <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
+              <span className="w-8 h-8 rounded-full bg-[#EF476F] text-white font-extrabold text-sm flex items-center justify-center flex-shrink-0">
+                3
+              </span>
+              <div>
+                <h2 className="font-extrabold text-[#1A1A1A] text-base">
+                  محتوى الإجابة
+                </h2>
+                <p className="text-xs text-gray-500">
+                  اختر صيغة الإجابة ثم ارفع الملف أو الصق الرابط
+                </p>
+              </div>
             </div>
 
-            {formData.type === "YOUTUBE" ? (
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  رابط فيديو يوتيوب
-                </label>
-                <input
-                  type="url"
-                  value={formData.url}
-                  onChange={(e) =>
-                    setFormData((prev) => ({ ...prev, url: e.target.value }))
-                  }
-                  className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  required
-                />
-                {formData.url && getYouTubeEmbedUrl(formData.url) && (
-                  <div className="mt-3">
-                    <p className="text-sm font-semibold text-gray-700 mb-2">
-                      معاينة الفيديو
-                    </p>
-                    <div className="relative rounded-xl overflow-hidden shadow-lg">
-                      <iframe
-                        src={getYouTubeEmbedUrl(formData.url)}
-                        className="w-full h-64"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                        allowFullScreen
-                        title="YouTube Preview"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-            ) : formData.type === "EXTERNAL_LINK" ? (
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  <div className="flex items-center gap-2">
-                    <svg
-                      className="w-5 h-5 text-[#1B9AAA]"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
+            {/* 4 Visual Type Cards */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              {ANSWER_TYPES.map((item) => {
+                const Icon = item.icon;
+                const active =
+                  formData.type === item.key ||
+                  (formData.type === "DRIVE" && item.key === "EXTERNAL_LINK");
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() =>
+                      setFormData((prev) => ({ ...prev, type: item.key }))
+                    }
+                    className={`p-3.5 rounded-2xl border-2 text-center transition-all flex flex-col items-center gap-1.5 ${
+                      active
+                        ? `${item.activeClass} shadow-sm`
+                        : "border-gray-100 bg-gray-50/70 text-gray-600 hover:border-gray-200 hover:bg-white"
+                    }`}
+                  >
+                    <span
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        active
+                          ? item.iconClass
+                          : "bg-white text-gray-400 border border-gray-100"
+                      }`}
                     >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                      />
-                    </svg>
-                    الرابط الخارجي
-                  </div>
+                      <Icon className="w-5 h-5" />
+                    </span>
+                    <span className="text-xs font-extrabold">{item.label}</span>
+                    <span className="text-[10px] font-semibold opacity-75">
+                      {item.hint}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Dynamic Type Content */}
+            {formData.type === "YOUTUBE" ? (
+              <div className="space-y-3">
+                <label
+                  htmlFor="answer-youtube-url"
+                  className="block text-xs font-extrabold text-gray-700"
+                >
+                  رابط فيديو يوتيوب *
                 </label>
                 <div className="relative">
                   <input
+                    id="answer-youtube-url"
                     type="url"
+                    dir="ltr"
+                    value={formData.url}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, url: e.target.value }))
+                    }
+                    placeholder="https://www.youtube.com/watch?v=..."
+                    className="w-full px-4 py-3 pl-10 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] outline-none"
+                    required
+                  />
+                  {formData.url && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setFormData((prev) => ({ ...prev, url: "" }))
+                      }
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
+                      title="مسح الرابط"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                </div>
+                {formData.url && getYouTubeEmbedUrl(formData.url) && (
+                  <div className="rounded-2xl overflow-hidden border border-gray-200 shadow-xs">
+                    <iframe
+                      src={getYouTubeEmbedUrl(formData.url)}
+                      className="w-full h-64"
+                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                      allowFullScreen
+                      title="YouTube Preview"
+                    />
+                  </div>
+                )}
+              </div>
+            ) : isExternalType ? (
+              <div className="space-y-2">
+                <label
+                  htmlFor="answer-external-url"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-gray-700"
+                >
+                  <ExternalLink className="w-4 h-4 text-[#06D6A0]" />
+                  <span>الرابط الخارجي *</span>
+                </label>
+                <div className="relative">
+                  <input
+                    id="answer-external-url"
+                    type="url"
+                    dir="ltr"
                     value={formData.externalUrl || ""}
                     onChange={(e) =>
                       setFormData((prev) => ({
@@ -411,8 +724,8 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                         externalUrl: e.target.value,
                       }))
                     }
-                    className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-                    placeholder="https://example.com/..."
+                    placeholder="https://drive.google.com/..."
+                    className="w-full px-4 py-3 pl-10 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] outline-none"
                     required
                   />
                   {formData.externalUrl && (
@@ -421,37 +734,19 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                       onClick={() =>
                         setFormData((prev) => ({ ...prev, externalUrl: "" }))
                       }
-                      className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
                       title="مسح الرابط"
                     >
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M6 18L18 6M6 6l12 12"
-                        />
-                      </svg>
+                      <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  أدخل أي رابط خارجي
+                <p className="text-xs text-gray-500">
+                  يمكنك وضع رابط Google Drive أو أي ملف أو صفحة خارجية
                 </p>
               </div>
             ) : (
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  رفع ملف (
-                  {formData.type === "PDF" ? "PDF ≤ 10MB" : "صورة ≤ 5MB"})
-                </label>
-
-                {/* Hidden file input */}
+              <div className="space-y-4">
                 <input
                   type="file"
                   id="file-upload"
@@ -466,7 +761,6 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                     if (files && files.length > 0) {
                       const fileList = Array.from(files);
                       e.target.value = "";
-                      // Upload sequentially so progress and form state stay consistent
                       if (formData.type === "IMAGE") {
                         for (const file of fileList) {
                           await onFileUpload(file);
@@ -477,329 +771,140 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                     }
                   }}
                   className="hidden"
-                  disabled={
-                    !selectedGrade || !selectedUnit || uploadProgress > 0
-                  }
+                  disabled={uploadDisabled}
                 />
 
-                {/* Custom upload button */}
                 <label
                   htmlFor="file-upload"
-                  className={`
-                    flex items-center justify-center gap-3 w-full px-6 py-4 
-                    border-2 border-dashed rounded-xl transition-all duration-200
-                    ${
-                      !selectedGrade || !selectedUnit || uploadProgress > 0
-                        ? "border-gray-300 bg-gray-50 cursor-not-allowed opacity-60"
-                        : "border-[#1B9AAA] bg-gradient-to-br from-[#1B9AAA]/5 to-[#06D6A0]/5 hover:from-[#1B9AAA]/10 hover:to-[#06D6A0]/10 cursor-pointer hover:border-[#06D6A0] hover:shadow-md"
-                    }
-                  `}
+                  className={`flex flex-col items-center justify-center gap-2 w-full px-6 py-7 border-2 border-dashed rounded-2xl transition-all text-center ${
+                    uploadDisabled
+                      ? "border-gray-200 bg-gray-50 text-gray-400 cursor-not-allowed"
+                      : "border-[#1B9AAA]/60 bg-gradient-to-br from-[#1B9AAA]/[0.04] to-[#06D6A0]/[0.04] hover:from-[#1B9AAA]/[0.08] hover:to-[#06D6A0]/[0.08] hover:border-[#06D6A0] cursor-pointer text-[#1B9AAA]"
+                  }`}
                 >
-                  <div className="flex flex-col items-center gap-2">
-                    <svg
-                      className={`w-10 h-10 ${
-                        !selectedGrade || !selectedUnit || uploadProgress > 0
-                          ? "text-gray-400"
-                          : "text-[#1B9AAA]"
-                      }`}
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12"
-                      />
-                    </svg>
-                    <div className="text-center">
-                      <p
-                        className={`text-sm font-semibold ${
-                          !selectedGrade ||
-                          !selectedUnit ||
-                          uploadProgress > 0
-                            ? "text-gray-500"
-                            : "text-[#1B9AAA]"
-                        }`}
-                      >
-                        {formData.type === "IMAGE"
-                          ? "اضغط لاختيار صور متعددة أو اسحبها هنا"
-                          : "اضغط لاختيار ملف أو اسحب الملف هنا"}
-                      </p>
-                      <p className="text-xs text-gray-500 mt-1">
-                        {formData.type === "PDF"
-                          ? "PDF حتى 10 ميجابايت"
-                          : "صور متعددة - JPG, PNG, GIF, WEBP حتى 5 ميجابايت لكل صورة"}
-                      </p>
-                    </div>
-                  </div>
+                  <UploadCloud className="w-10 h-10" />
+                  <p className="text-sm font-extrabold">
+                    {formData.type === "IMAGE"
+                      ? "اضغط لاختيار صورة أو عدة صور"
+                      : "اضغط لاختيار ملف PDF"}
+                  </p>
+                  <p className="text-xs text-gray-500">
+                    {!selectedGrade || !selectedUnit
+                      ? "اختر المرحلة والوحدة في الخطوة (2) أولاً لتفعيل الرفع"
+                      : formData.type === "PDF"
+                        ? "ملف PDF بحد أقصى 10 ميجابايت"
+                        : "JPG, PNG, GIF, WEBP — حتى 5 ميجابايت لكل صورة"}
+                  </p>
                 </label>
 
                 {uploadProgress > 0 && uploadProgress < 100 && (
-                  <div className="mt-3">
-                    <div className="flex justify-between text-sm text-gray-600 mb-1">
+                  <div className="space-y-1.5">
+                    <div className="flex justify-between text-xs font-bold text-gray-600">
                       <span>جاري الرفع...</span>
                       <span>{uploadProgress}%</span>
                     </div>
-                    <div className="w-full bg-gray-200 rounded-full h-2">
+                    <div className="w-full bg-gray-200 rounded-full h-2 overflow-hidden">
                       <div
                         className="bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] h-2 rounded-full transition-all duration-300"
                         style={{ width: `${uploadProgress}%` }}
-                      ></div>
+                      />
                     </div>
                   </div>
                 )}
 
-                {/* Success message for PDF/YouTube */}
-                {formData.type !== "IMAGE" &&
+                {/* Uploaded PDF Confirmation Card */}
+                {formData.type === "PDF" &&
                   formData.url &&
                   uploadProgress === 0 && (
-                    <div className="mt-3 flex items-center justify-between bg-gradient-to-r from-green-50 to-emerald-50 border border-green-300 rounded-xl px-4 py-3 shadow-sm">
-                      <div className="flex items-center gap-3">
-                        <div className="flex-shrink-0 w-10 h-10 bg-green-100 rounded-full flex items-center justify-center">
-                          <svg
-                            className="w-6 h-6 text-green-600"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"
-                            />
-                          </svg>
+                    <div className="flex items-center justify-between gap-3 bg-[#06D6A0]/10 border border-[#06D6A0]/35 rounded-2xl px-4 py-3">
+                      <div className="flex items-center gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-xl bg-white text-[#06D6A0] flex items-center justify-center flex-shrink-0 shadow-xs">
+                          <CheckCircle2 className="w-5 h-5" />
                         </div>
-                        <div>
-                          <p className="text-sm font-bold text-green-800">
-                            تم رفع الملف بنجاح
+                        <div className="min-w-0">
+                          <p className="text-sm font-extrabold text-emerald-900">
+                            تم رفع ملف PDF بنجاح
                           </p>
-                          <p className="text-xs text-green-600 mt-0.5 truncate max-w-xs">
+                          <p className="text-xs text-emerald-700 truncate mt-0.5">
                             {formData.url.split("/").pop()}
                           </p>
                         </div>
                       </div>
-                      <div className="flex gap-2">
-                        {formData.type === "PDF" && (
-                          <button
-                            type="button"
-                            onClick={() => openSafeExternalUrl(formData.url)}
-                            className="flex-shrink-0 text-blue-600 hover:text-white hover:bg-blue-600 p-2 rounded-lg hover:shadow-md transition-all duration-200 border border-blue-200 hover:border-blue-600"
-                            title="معاينة"
-                          >
-                            <svg
-                              className="w-5 h-5"
-                              fill="none"
-                              stroke="currentColor"
-                              viewBox="0 0 24 24"
-                            >
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                              />
-                              <path
-                                strokeLinecap="round"
-                                strokeLinejoin="round"
-                                strokeWidth={2}
-                                d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                              />
-                            </svg>
-                          </button>
-                        )}
+                      <div className="flex items-center gap-2 flex-shrink-0">
                         <button
                           type="button"
-                          onClick={async () => {
-                            const isSavedOnServer =
-                              editingAnswer?.url === formData.url;
-                            if (isSavedOnServer) {
-                              // Defer physical deletion until the admin saves the edit so Cancel stays safe
-                              setFormData((prev) => ({ ...prev, url: "" }));
-                              showToast.success(
-                                "تم إزالة الملف (سيُحذف نهائياً عند حفظ التعديلات)",
-                              );
-                              return;
-                            }
-
-                            try {
-                              const response = await fetch(
-                                `/api/upload?path=${encodeURIComponent(formData.url)}`,
-                                { method: "DELETE" },
-                              );
-
-                              if (!response.ok) {
-                                throw new Error("فشل حذف الملف");
-                              }
-
-                              setFormData((prev) => ({ ...prev, url: "" }));
-                              showToast.success("تم حذف الملف بنجاح");
-                            } catch (error) {
-                              console.error("Error deleting file:", error);
-                              showToast.error("حدث خطأ أثناء حذف الملف");
-                            }
-                          }}
-                          className="flex-shrink-0 text-red-600 hover:text-white hover:bg-red-600 p-2 rounded-lg hover:shadow-md transition-all duration-200 border border-red-200 hover:border-red-600"
+                          onClick={() => openSafeExternalUrl(formData.url)}
+                          className="p-2 rounded-xl bg-white text-[#1B9AAA] border border-[#1B9AAA]/25 hover:bg-[#1B9AAA] hover:text-white transition-colors"
+                          title="فتح الملف في نافذة جديدة"
+                        >
+                          <ExternalLink className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRemovePdf}
+                          className="p-2 rounded-xl bg-white text-[#EF476F] border border-[#EF476F]/25 hover:bg-[#EF476F] hover:text-white transition-colors"
                           title="حذف الملف"
                         >
-                          <svg
-                            className="w-5 h-5"
-                            fill="none"
-                            stroke="currentColor"
-                            viewBox="0 0 24 24"
-                          >
-                            <path
-                              strokeLinecap="round"
-                              strokeLinejoin="round"
-                              strokeWidth={2}
-                              d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                            />
-                          </svg>
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
                   )}
 
-                {/* Display uploaded images for IMAGE type */}
+                {/* Uploaded Images Grid */}
                 {formData.type === "IMAGE" &&
                   formData.images.length > 0 &&
                   uploadProgress === 0 && (
-                    <div className="mt-3 space-y-2">
-                      <p className="text-sm font-semibold text-gray-700">
+                    <div className="space-y-2.5">
+                      <p className="text-xs font-extrabold text-gray-700">
                         الصور المرفوعة ({formData.images.length})
                       </p>
                       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                         {formData.images.map((imagePath, index) => (
                           <div
-                            key={index}
-                            className="relative group bg-gradient-to-br from-gray-50 to-gray-100 border-2 border-gray-200 rounded-xl overflow-hidden shadow-sm hover:shadow-md transition-all"
+                            key={`${imagePath}-${index}`}
+                            className="relative group bg-gray-100 border-2 border-gray-200 rounded-2xl overflow-hidden shadow-xs hover:shadow-md transition-all"
                           >
                             <div
-                              className="relative w-full h-32 cursor-pointer bg-gray-200"
+                              className="relative w-full h-32 cursor-pointer"
                               onClick={() =>
                                 setImageLightbox({ show: true, imagePath })
                               }
                             >
-                              <img
-                                src={formData.thumbnails[index] || imagePath}
+                              <UploadedThumbnail
+                                thumbnail={formData.thumbnails[index]}
+                                fullImage={imagePath}
                                 alt={`صورة ${index + 1}`}
-                                className="w-full h-full object-cover"
-                                title="اضغط للعرض بالحجم الكامل"
-                                onError={(e) => {
-                                  if (e.currentTarget.dataset.fallbackApplied) {
-                                    return;
-                                  }
-                                  e.currentTarget.dataset.fallbackApplied = "1";
-                                  e.currentTarget.src = imagePath;
-                                }}
                               />
                             </div>
-                            <div className="absolute inset-0 bg-opacity-0 group-hover:bg-opacity-40 transition-all flex items-center justify-center gap-2">
+
+                            <div className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-all flex items-center justify-center gap-2 pointer-events-none">
                               <button
                                 type="button"
                                 onClick={(e) => {
                                   e.stopPropagation();
                                   setImageLightbox({ show: true, imagePath });
                                 }}
-                                className="opacity-0 group-hover:opacity-100 transition-opacity bg-blue-600 hover:bg-blue-700 text-white p-2 rounded-lg shadow-lg"
-                                title="معاينة"
+                                className="pointer-events-auto opacity-0 group-hover:opacity-100 transition-opacity bg-[#1B9AAA] hover:bg-[#15818f] text-white p-2 rounded-xl shadow-lg"
+                                title="معاينة بالحجم الكامل"
                               >
-                                <svg
-                                  className="w-5 h-5"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"
-                                  />
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"
-                                  />
-                                </svg>
+                                <Eye className="w-4 h-4" />
                               </button>
                               <button
                                 type="button"
-                                onClick={async (e) => {
+                                onClick={(e) => {
                                   e.stopPropagation();
-                                  const isSavedOnServer = Boolean(
-                                    editingAnswer?.images?.includes(imagePath),
-                                  );
-                                  if (isSavedOnServer) {
-                                    // Defer storage deletion until Save so Cancel never breaks live answers
-                                    setFormData((prev) => ({
-                                      ...prev,
-                                      images: prev.images.filter(
-                                        (_, i) => i !== index,
-                                      ),
-                                      thumbnails: prev.thumbnails.filter(
-                                        (_, i) => i !== index,
-                                      ),
-                                    }));
-                                    showToast.success(
-                                      "تم إزالة الصورة (ستُحذف نهائياً عند حفظ التعديلات)",
-                                    );
-                                    return;
-                                  }
-
-                                  try {
-                                    const response = await fetch(
-                                      `/api/upload?path=${encodeURIComponent(imagePath)}`,
-                                      { method: "DELETE" },
-                                    );
-
-                                    if (!response.ok) {
-                                      throw new Error("فشل حذف الصورة");
-                                    }
-
-                                    setFormData((prev) => ({
-                                      ...prev,
-                                      images: prev.images.filter(
-                                        (_, i) => i !== index,
-                                      ),
-                                      thumbnails: prev.thumbnails.filter(
-                                        (_, i) => i !== index,
-                                      ),
-                                    }));
-                                    showToast.success("تم حذف الصورة بنجاح");
-                                  } catch (error) {
-                                    console.error(
-                                      "Error deleting image:",
-                                      error,
-                                    );
-                                    showToast.error(
-                                      "حدث خطأ أثناء حذف الصورة",
-                                    );
-                                  }
+                                  void handleRemoveImage(imagePath, index);
                                 }}
-                                className="opacity-0 group-hover:opacity-100 transition-opacity bg-red-600 hover:bg-red-700 text-white p-2 rounded-lg shadow-lg"
+                                className="pointer-events-auto opacity-0 group-hover:opacity-100 transition-opacity bg-[#EF476F] hover:bg-red-600 text-white p-2 rounded-xl shadow-lg"
                                 title="حذف الصورة"
                               >
-                                <svg
-                                  className="w-5 h-5"
-                                  fill="none"
-                                  stroke="currentColor"
-                                  viewBox="0 0 24 24"
-                                >
-                                  <path
-                                    strokeLinecap="round"
-                                    strokeLinejoin="round"
-                                    strokeWidth={2}
-                                    d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"
-                                  />
-                                </svg>
+                                <Trash2 className="w-4 h-4" />
                               </button>
                             </div>
-                            <div className="absolute bottom-0 left-0 right-0 bg-gradient-to-t from-black/60 to-transparent p-2">
-                              <p className="text-xs text-white font-medium truncate">
+
+                            <div className="absolute bottom-0 inset-x-0 bg-gradient-to-t from-black/65 to-transparent px-2.5 py-1.5 pointer-events-none">
+                              <p className="text-[11px] text-white font-semibold truncate">
                                 {imagePath.split("/").pop()}
                               </p>
                             </div>
@@ -811,43 +916,21 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
               </div>
             )}
 
-            <div>
-              <label className="block text-sm font-semibold text-gray-700 mb-2">
-                الوصف (اختياري)
-              </label>
-              <textarea
-                value={formData.description}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, description: e.target.value }))
-                }
-                className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-                rows={3}
-              />
-            </div>
-
-            {formData.type !== "EXTERNAL_LINK" && (
-              <div>
-                <label className="block text-sm font-semibold text-gray-700 mb-2">
-                  <div className="flex items-center gap-2">
-                    <svg
-                      className="w-5 h-5 text-[#1B9AAA]"
-                      fill="none"
-                      stroke="currentColor"
-                      viewBox="0 0 24 24"
-                    >
-                      <path
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        strokeWidth={2}
-                        d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                      />
-                    </svg>
-                    رابط خارجي إضافي (اختياري)
-                  </div>
+            {/* Optional Supplementary External Link (for PDF / Image / YouTube) */}
+            {!isExternalType && (
+              <div className="pt-4 border-t border-gray-100 space-y-2">
+                <label
+                  htmlFor="answer-supplementary-url"
+                  className="flex items-center gap-1.5 text-xs font-extrabold text-gray-600"
+                >
+                  <Link2 className="w-4 h-4 text-[#1B9AAA]" />
+                  <span>رابط خارجي إضافي كمرجع (اختياري)</span>
                 </label>
                 <div className="relative">
                   <input
+                    id="answer-supplementary-url"
                     type="url"
+                    dir="ltr"
                     value={formData.externalUrl || ""}
                     onChange={(e) =>
                       setFormData((prev) => ({
@@ -855,8 +938,8 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                         externalUrl: e.target.value,
                       }))
                     }
-                    className="w-full px-4 py-2 pr-10 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
                     placeholder="https://example.com/..."
+                    className="w-full px-4 py-2.5 pl-10 bg-gray-50 border border-gray-200 rounded-xl text-sm focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] outline-none"
                   />
                   {formData.externalUrl && (
                     <button
@@ -864,230 +947,189 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
                       onClick={() =>
                         setFormData((prev) => ({ ...prev, externalUrl: "" }))
                       }
-                      className="absolute left-2 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
                       title="مسح الرابط"
                     >
-                      <svg
-                        className="w-5 h-5"
-                        fill="none"
-                        stroke="currentColor"
-                        viewBox="0 0 24 24"
-                      >
-                        <path
-                          strokeLinecap="round"
-                          strokeLinejoin="round"
-                          strokeWidth={2}
-                          d="M6 18L18 6M6 6l12 12"
-                        />
-                      </svg>
+                      <X className="w-4 h-4" />
                     </button>
                   )}
                 </div>
-                <p className="text-xs text-gray-500 mt-1">
-                  يمكنك إضافة رابط خارجي كمرجع إضافي
+              </div>
+            )}
+          </section>
+
+          {/* Step 4: Publishing & Scheduling */}
+          <section className="bg-white rounded-3xl border border-gray-100 shadow-sm p-5 sm:p-6 space-y-5">
+            <div className="flex items-center gap-3 pb-3 border-b border-gray-100">
+              <span className="w-8 h-8 rounded-full bg-[#FFC43D] text-amber-950 font-extrabold text-sm flex items-center justify-center flex-shrink-0">
+                4
+              </span>
+              <div>
+                <h2 className="font-extrabold text-[#1A1A1A] text-base">
+                  النشر والجدولة
+                </h2>
+                <p className="text-xs text-gray-500">
+                  تحكم في وقت ظهور الإجابة للطلاب أو إخفائها مؤقتاً
+                </p>
+              </div>
+            </div>
+
+            {/* 3 Visual Status Cards */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {STATUS_OPTIONS.map((opt) => {
+                const Icon = opt.icon;
+                const active = formData.status === opt.key;
+                return (
+                  <button
+                    key={opt.key}
+                    type="button"
+                    onClick={() =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        status: opt.key,
+                        publishAt:
+                          opt.key === "SCHEDULED" ? prev.publishAt : null,
+                      }))
+                    }
+                    className={`w-full p-3.5 rounded-2xl border-2 text-right flex items-center gap-3 transition-all ${
+                      active
+                        ? `${opt.activeClass} shadow-xs`
+                        : "border-gray-100 bg-gray-50/70 text-gray-600 hover:bg-white hover:border-gray-200"
+                    }`}
+                  >
+                    <Icon className="w-5 h-5 flex-shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-sm font-extrabold">{opt.label}</div>
+                      <div className="text-[11px] opacity-80 truncate">
+                        {opt.sub}
+                      </div>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Egypt-Time Date Picker when Scheduled */}
+            {formData.status === "SCHEDULED" && (
+              <div className="p-4 rounded-2xl bg-[#FFC43D]/12 border border-[#FFC43D]/45 space-y-2">
+                <label className="block text-xs font-extrabold text-amber-950">
+                  موعد النشر التلقائي (توقيت مصر) *
+                </label>
+                <DatePicker
+                  selected={formData.publishAt}
+                  onChange={(date: Date | null) =>
+                    setFormData((prev) => ({ ...prev, publishAt: date }))
+                  }
+                  showTimeSelect
+                  timeFormat="HH:mm"
+                  timeIntervals={15}
+                  dateFormat="dd/MM/yyyy - HH:mm"
+                  timeCaption="الوقت"
+                  minDate={new Date()}
+                  placeholderText="اختر التاريخ والوقت"
+                  className="w-full px-4 py-2.5 bg-white border border-amber-300 rounded-xl text-sm font-semibold outline-none focus:ring-2 focus:ring-[#FFC43D]"
+                  isClearable
+                />
+                <p className="text-[11px] text-amber-900/80">
+                  سيتم نشر الإجابة تلقائياً في الموعد المحدد بتوقيت القاهرة.
                 </p>
               </div>
             )}
 
-            {/* Publishing Schedule Section */}
-            <div className="bg-gradient-to-br from-[#FFC43D]/10 to-[#EF476F]/10 rounded-xl p-6 border-2 border-[#FFC43D]/30 space-y-4">
-              <div className="flex items-center gap-2 text-[#EF476F] font-bold text-lg">
-                <svg
-                  className="w-6 h-6"
-                  fill="none"
-                  stroke="currentColor"
-                  viewBox="0 0 24 24"
-                >
-                  <path
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    strokeWidth={2}
-                    d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"
-                  />
-                </svg>
-                إعدادات الجدولة والنشر
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-sm font-semibold text-gray-700 mb-2">
-                    حالة النشر
-                  </label>
-                  <div className="space-y-2">
-                    <label className="flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all hover:bg-white">
-                      <input
-                        type="radio"
-                        name="status"
-                        value="DRAFT"
-                        checked={formData.status === "DRAFT"}
-                        onChange={() =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            status: "DRAFT",
-                          }))
-                        }
-                        className="w-5 h-5 text-[#1B9AAA] focus:ring-[#1B9AAA]"
-                      />
-                      <div>
-                        <div className="font-semibold text-gray-700">
-                          مسودة
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          غير مرئي للطلاب
-                        </div>
-                      </div>
-                    </label>
-                    <label className="flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all hover:bg-white">
-                      <input
-                        type="radio"
-                        name="status"
-                        value="SCHEDULED"
-                        checked={formData.status === "SCHEDULED"}
-                        onChange={() =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            status: "SCHEDULED",
-                          }))
-                        }
-                        className="w-5 h-5 text-[#FFC43D] focus:ring-[#FFC43D]"
-                      />
-                      <div>
-                        <div className="font-semibold text-gray-700">
-                          مجدول
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          سيُنشر في الموعد المحدد
-                        </div>
-                      </div>
-                    </label>
-                    <label className="flex items-center gap-3 p-3 border-2 rounded-xl cursor-pointer transition-all hover:bg-white">
-                      <input
-                        type="radio"
-                        name="status"
-                        value="PUBLISHED"
-                        checked={formData.status === "PUBLISHED"}
-                        onChange={() =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            status: "PUBLISHED",
-                          }))
-                        }
-                        className="w-5 h-5 text-[#06D6A0] focus:ring-[#06D6A0]"
-                      />
-                      <div>
-                        <div className="font-semibold text-gray-700">
-                          منشور
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          مرئي للطلاب الآن
-                        </div>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-
-                <div className="space-y-4">
-                  <div>
-                    <label className="block text-sm font-semibold text-gray-700 mb-2">
-                      موعد النشر (توقيت مصر)
-                    </label>
-                    <DatePicker
-                      selected={formData.publishAt}
-                      onChange={(date: Date | null) =>
-                        setFormData((prev) => ({ ...prev, publishAt: date }))
-                      }
-                      showTimeSelect
-                      timeFormat="HH:mm"
-                      timeIntervals={15}
-                      dateFormat="dd/MM/yyyy - HH:mm"
-                      timeCaption="الوقت"
-                      minDate={new Date()}
-                      placeholderText="اختر موعد النشر (اختياري)"
-                      className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none"
-                      isClearable
-                    />
-                    <p className="text-xs text-gray-500 mt-1">
-                      اترك فارغاً للنشر الفوري أو حدد موعد مستقبلي
-                    </p>
-                  </div>
-
-                  <div>
-                    <label className="flex items-center gap-3 p-3 border-2 border-gray-300 rounded-xl cursor-pointer transition-all hover:bg-gray-50">
-                      <input
-                        type="checkbox"
-                        checked={formData.isVisible}
-                        onChange={(e) =>
-                          setFormData((prev) => ({
-                            ...prev,
-                            isVisible: e.target.checked,
-                          }))
-                        }
-                        className="w-5 h-5 text-[#06D6A0] focus:ring-[#06D6A0] rounded"
-                      />
-                      <div>
-                        <div className="font-semibold text-gray-700">
-                          مرئي
-                        </div>
-                        <div className="text-xs text-gray-500">
-                          إظهار هذه الإجابة للطلاب (يعتمد على حالة النشر
-                          والموعد)
-                        </div>
-                      </div>
-                    </label>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-4 border-t border-gray-100 flex flex-wrap items-center justify-between gap-3">
+            {/* Visibility Toggle Switch */}
+            <button
+              type="button"
+              role="switch"
+              aria-checked={formData.isVisible}
+              onClick={() =>
+                setFormData((prev) => ({ ...prev, isVisible: !prev.isVisible }))
+              }
+              className="w-full flex items-center justify-between gap-4 p-4 rounded-2xl bg-gray-50 border border-gray-200 hover:bg-gray-100/70 transition-colors text-right"
+            >
               <div className="flex items-center gap-3">
-                <button
-                  type="submit"
-                  disabled={isSaving}
-                  className="bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-7 py-3 rounded-xl font-bold hover:shadow-lg transition-all inline-flex items-center gap-2 disabled:opacity-60"
+                <span
+                  className={`w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 ${
+                    formData.isVisible
+                      ? "bg-[#06D6A0]/15 text-emerald-700"
+                      : "bg-gray-200 text-gray-500"
+                  }`}
                 >
-                  {isSaving ? (
-                    <Loader2 className="w-4 h-4 animate-spin" />
+                  {formData.isVisible ? (
+                    <Eye className="w-5 h-5" />
                   ) : (
-                    <Save className="w-4 h-4" />
+                    <EyeOff className="w-5 h-5" />
                   )}
-                  <span>{answerId ? "تحديث الإجابة" : "حفظ الإجابة"}</span>
-                </button>
-                <Link
-                  href="/admin/answers"
-                  className="px-6 py-3 bg-white border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
-                >
-                  رجوع للقائمة
-                </Link>
+                </span>
+                <div>
+                  <div className="text-sm font-extrabold text-[#1A1A1A]">
+                    {formData.isVisible ? "مرئي للطلاب" : "مخفي مؤقتاً"}
+                  </div>
+                  <div className="text-xs text-gray-500">
+                    إظهار أو إخفاء الإجابة بسرعة بدون حذفها (يعتمد على حالة النشر)
+                  </div>
+                </div>
               </div>
+              <span
+                className={`w-12 h-6 rounded-full p-0.5 transition-colors flex items-center flex-shrink-0 ${
+                  formData.isVisible
+                    ? "bg-[#06D6A0] justify-start"
+                    : "bg-gray-300 justify-end"
+                }`}
+              >
+                <span className="w-5 h-5 rounded-full bg-white shadow-sm" />
+              </span>
+            </button>
+          </section>
 
-              {answerId && (
-                <button
-                  type="button"
-                  onClick={() => setShowDeleteConfirm(true)}
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white text-sm font-bold transition-colors"
-                >
-                  <Trash2 className="w-4 h-4" />
-                  <span>حذف الإجابة</span>
-                </button>
-              )}
+          {/* Bottom Save / Back / Delete Bar */}
+          <div className="bg-white rounded-3xl border border-gray-100 shadow-sm p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                disabled={isSaving}
+                className="bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-7 py-3 rounded-xl font-bold hover:shadow-lg transition-all inline-flex items-center gap-2 disabled:opacity-60"
+              >
+                {isSaving ? (
+                  <Loader2 className="w-4 h-4 animate-spin" />
+                ) : (
+                  <Save className="w-4 h-4" />
+                )}
+                <span>{answerId ? "تحديث الإجابة" : "حفظ الإجابة"}</span>
+              </button>
+              <Link
+                href="/admin/answers"
+                className="px-6 py-3 bg-white border-2 border-gray-200 text-gray-700 rounded-xl font-bold hover:bg-gray-50 transition-all"
+              >
+                رجوع للقائمة
+              </Link>
             </div>
-          </form>
-        </div>
+
+            {answerId && (
+              <button
+                type="button"
+                onClick={() => setShowDeleteConfirm(true)}
+                className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-[#EF476F]/12 text-[#EF476F] hover:bg-[#EF476F] hover:text-white text-sm font-bold transition-colors"
+              >
+                <Trash2 className="w-4 h-4" />
+                <span>حذف الإجابة</span>
+              </button>
+            )}
+          </div>
+        </form>
       </div>
 
-      {/* Answer Content Preview Modal */}
+      {/* Live Student-View Preview Popup (from Variant D) */}
       {showPreview && (
-        <PreviewModal
-          state={{
-            show: true,
-            type: formData.type,
-            url: formData.url || "",
-            images: formData.images || [],
-            title: formData.title || "معاينة الإجابة",
-          }}
-          onClose={() => setShowPreview(false)}
+        <StudentAnswerPreviewModal
+          formData={formData}
+          gradeName={selectedGradeName}
+          unitName={selectedUnitName}
+          lessonName={selectedLessonName}
           getYouTubeEmbedUrl={getYouTubeEmbedUrl}
+          onOpenLightbox={(imagePath) =>
+            setImageLightbox({ show: true, imagePath })
+          }
+          onClose={() => setShowPreview(false)}
         />
       )}
 
@@ -1115,22 +1157,12 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
         >
           <div className="relative max-w-7xl w-full h-full flex items-center justify-center">
             <button
+              type="button"
               onClick={() => setImageLightbox({ show: false, imagePath: "" })}
               className="absolute top-4 right-4 w-12 h-12 bg-white/10 hover:bg-white/20 rounded-full flex items-center justify-center text-white transition-all z-10"
+              aria-label="إغلاق الصورة"
             >
-              <svg
-                className="w-6 h-6"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M6 18L18 6M6 6l12 12"
-                />
-              </svg>
+              <X className="w-6 h-6" />
             </button>
             <div className="relative max-w-full max-h-full">
               <Image
@@ -1149,20 +1181,8 @@ export default function AnswerForm({ answerId }: AnswerFormProps) {
               className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all flex items-center gap-2"
               onClick={(e) => e.stopPropagation()}
             >
-              <svg
-                className="w-5 h-5"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"
-                />
-              </svg>
-              فتح في نافذة جديدة
+              <ExternalLink className="w-5 h-5" />
+              <span>فتح في نافذة جديدة</span>
             </a>
           </div>
         </div>
