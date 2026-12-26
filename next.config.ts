@@ -1,5 +1,16 @@
 import type { NextConfig } from "next";
 
+function resolveSupabaseHostname(): string {
+  const fallback = "cgmludylubixdwgfujqe.supabase.co";
+  const raw = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  if (!raw) return fallback;
+  try {
+    return new URL(raw).hostname || fallback;
+  } catch {
+    return fallback;
+  }
+}
+
 const nextConfig: NextConfig = {
   output: "standalone",
   serverExternalPackages: ["@prisma/client", "sharp", "bcrypt"],
@@ -12,11 +23,11 @@ const nextConfig: NextConfig = {
     remotePatterns: [
       {
         protocol: "https",
-        hostname: "cgmludylubixdwgfujqe.supabase.co",
+        hostname: resolveSupabaseHostname(),
         pathname: "/storage/v1/object/public/**",
       },
     ],
-    dangerouslyAllowSVG: true,
+    dangerouslyAllowSVG: false,
     contentDispositionType: "attachment",
     contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;",
     formats: ["image/webp"],
