@@ -1,6 +1,12 @@
 import { logActivity } from "@/lib/activity";
-import { apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -33,12 +39,13 @@ function getPositionPriority(position: string): number {
 
 export async function GET(request: Request) {
   try {
+    const isAdmin = isAdminSession(await getAuthSession());
     const { searchParams } = new URL(request.url);
     const visibleOnly = searchParams.get("visibleOnly") === "true";
     const gradeId = searchParams.get("gradeId");
 
-    const where: any = {};
-    if (visibleOnly) where.isVisible = true;
+    const where: { isVisible?: boolean; gradeId?: string } = {};
+    if (!isAdmin || visibleOnly) where.isVisible = true;
     if (gradeId) where.gradeId = gradeId;
 
     const students = await db.student.findMany({
@@ -59,7 +66,7 @@ export async function GET(request: Request) {
     // Sort students: position (FIRST > SECOND > THIRD > NONE),
     // then by percentage (studentGrade/testGrade descending),
     // then by name (alphabetically)
-    const sortedStudents = students.sort((a: any, b: any) => {
+    const sortedStudents = students.sort((a, b) => {
       // Priority 1: Position
       const positionA = getPositionPriority(a.position);
       const positionB = getPositionPriority(b.position);
@@ -78,7 +85,10 @@ export async function GET(request: Request) {
       return a.name.localeCompare(b.name, "ar");
     });
 
-    return NextResponse.json(sortedStudents);
+    return NextResponse.json(
+      sortedStudents,
+      isAdmin ? { headers: PRIVATE_NO_STORE_HEADERS } : undefined,
+    );
   } catch (error) {
     console.error("Error fetching students:", error);
     return NextResponse.json(

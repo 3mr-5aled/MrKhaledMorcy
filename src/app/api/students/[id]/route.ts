@@ -1,7 +1,14 @@
 import { logActivity } from "@/lib/activity";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { deleteMediaAsset } from "@/lib/mediaLifecycle";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -21,6 +28,7 @@ export async function GET(
 ) {
   const { id } = await params;
   try {
+    const isAdmin = isAdminSession(await getAuthSession());
     const student = await db.student.findUnique({
       where: { id },
       include: {
@@ -36,11 +44,14 @@ export async function GET(
       },
     });
 
-    if (!student) {
+    if (!student || (!isAdmin && !student.isVisible)) {
       return NextResponse.json({ error: "الطالب غير موجود" }, { status: 404 });
     }
 
-    return NextResponse.json(student);
+    return NextResponse.json(
+      student,
+      isAdmin ? { headers: PRIVATE_NO_STORE_HEADERS } : undefined,
+    );
   } catch (error) {
     console.error("Error fetching student:", error);
     return NextResponse.json(

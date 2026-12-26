@@ -1,15 +1,9 @@
 import { logActivity } from "@/lib/activity";
-import {
-  apiError,
-  apiSuccess,
-  getAuthSession,
-  isAdminSession,
-  withAdminGuard,
-} from "@/lib/apiResponse";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { mapSessionForResponse } from "@/lib/sessions";
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const sessionSchema = z.object({
@@ -26,10 +20,8 @@ const sessionSchema = z.object({
   gradeId: z.string().min(1, "الصف الدراسي مطلوب"),
 });
 
-export async function GET(request: Request) {
-  try {
-    const session = await getAuthSession();
-    const isAdmin = isAdminSession(session);
+export const GET = withAdminGuard(
+  async (request) => {
     const { searchParams } = new URL(request.url);
     const gradeId = searchParams.get("gradeId");
 
@@ -49,19 +41,16 @@ export async function GET(request: Request) {
       },
     });
 
-    return NextResponse.json(
+    return apiSuccess(
       sessions.map((item) =>
-        mapSessionForResponse(item, { includeLink: isAdmin }),
+        mapSessionForResponse(item, { includeLink: true }),
       ),
+      200,
+      PRIVATE_NO_STORE_HEADERS,
     );
-  } catch (error) {
-    console.error("Error fetching sessions:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء جلب الحصص المباشرة" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء جلب الحصص المباشرة" },
+);
 
 export const POST = withAdminGuard(
   async (request, _ctx, session) => {

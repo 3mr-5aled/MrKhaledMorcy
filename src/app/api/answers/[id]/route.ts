@@ -1,5 +1,11 @@
 import { logActivity } from "@/lib/activity";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import {
   normalizeAnswerBody,
   resolveCurriculumPlacement,
@@ -8,6 +14,7 @@ import {
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { deleteMediaAsset } from "@/lib/mediaLifecycle";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -39,6 +46,7 @@ export async function GET(
 ) {
   const { id } = await params;
   try {
+    const isAdmin = isAdminSession(await getAuthSession());
     const answer = await db.answer.findUnique({
       where: { id },
       include: {
@@ -60,14 +68,20 @@ export async function GET(
       },
     });
 
-    if (!answer) {
+    if (
+      !answer ||
+      (!isAdmin && (answer.status !== "PUBLISHED" || !answer.isVisible))
+    ) {
       return NextResponse.json(
         { error: "الإجابة غير موجودة" },
         { status: 404 },
       );
     }
 
-    return NextResponse.json(answer);
+    return NextResponse.json(
+      answer,
+      isAdmin ? { headers: PRIVATE_NO_STORE_HEADERS } : undefined,
+    );
   } catch (error) {
     console.error("Error fetching answer:", error);
     return NextResponse.json(

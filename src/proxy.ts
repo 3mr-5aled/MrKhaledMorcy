@@ -1,18 +1,25 @@
-import { getToken } from "next-auth/jwt";
+import { getToken, type JWT } from "next-auth/jwt";
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 
 export async function proxy(request: NextRequest) {
-  const token = await getToken({
-    req: request,
-    secret: process.env.NEXTAUTH_SECRET,
-  });
+  let token: JWT | null = null;
+  try {
+    token = await getToken({
+      req: request,
+      secret: process.env.NEXTAUTH_SECRET,
+    });
+  } catch {
+    // Guard against malformed Authorization headers / JWT parse errors (GHSA-xmf8-cvqr-rfgj)
+    token = null;
+  }
 
   const isAdminRoute = request.nextUrl.pathname.startsWith("/admin");
   const isApiAdminRoute =
     request.nextUrl.pathname.startsWith("/api/") &&
     (request.method === "POST" ||
       request.method === "PUT" ||
+      request.method === "PATCH" ||
       request.method === "DELETE") &&
     !request.nextUrl.pathname.startsWith("/api/auth") &&
     !request.nextUrl.pathname.startsWith("/api/cron") &&
@@ -24,7 +31,10 @@ export async function proxy(request: NextRequest) {
     if (!token) {
       if (isAdminRoute) {
         const url = new URL("/gatekeeper", request.url);
-        url.searchParams.set("callbackUrl", encodeURI(request.url));
+        url.searchParams.set(
+          "callbackUrl",
+          `${request.nextUrl.pathname}${request.nextUrl.search}`,
+        );
         return NextResponse.redirect(url);
       }
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });

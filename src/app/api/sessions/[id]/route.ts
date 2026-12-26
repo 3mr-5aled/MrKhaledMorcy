@@ -1,15 +1,9 @@
 import { logActivity } from "@/lib/activity";
-import {
-  apiError,
-  apiSuccess,
-  getAuthSession,
-  isAdminSession,
-  withAdminGuard,
-} from "@/lib/apiResponse";
+import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { mapSessionForResponse } from "@/lib/sessions";
-import { NextResponse } from "next/server";
 import { z } from "zod";
 
 const sessionSchema = z.object({
@@ -26,15 +20,9 @@ const sessionSchema = z.object({
   gradeId: z.string().min(1).optional(),
 });
 
-export async function GET(
-  _request: Request,
-  { params }: { params: Promise<{ id: string }> },
-) {
-  const { id } = await params;
-
-  try {
-    const session = await getAuthSession();
-    const isAdmin = isAdminSession(session);
+export const GET = withAdminGuard<{ params: Promise<{ id: string }> }>(
+  async (_request, { params }) => {
+    const { id } = await params;
     const liveSession = await db.liveSession.findUnique({
       where: { id },
       include: {
@@ -49,23 +37,17 @@ export async function GET(
     });
 
     if (!liveSession) {
-      return NextResponse.json(
-        { error: "الحصة المباشرة غير موجودة" },
-        { status: 404 },
-      );
+      return apiError("الحصة المباشرة غير موجودة", 404);
     }
 
-    return NextResponse.json(
-      mapSessionForResponse(liveSession, { includeLink: isAdmin }),
+    return apiSuccess(
+      mapSessionForResponse(liveSession, { includeLink: true }),
+      200,
+      PRIVATE_NO_STORE_HEADERS,
     );
-  } catch (error) {
-    console.error("Error fetching session:", error);
-    return NextResponse.json(
-      { error: "حدث خطأ أثناء جلب الحصة المباشرة" },
-      { status: 500 },
-    );
-  }
-}
+  },
+  { errorMessage: "حدث خطأ أثناء جلب الحصة المباشرة" },
+);
 
 export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
   async (request, { params }, session) => {

@@ -1,8 +1,10 @@
+import { randomInt } from "node:crypto";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 
 const LINK_OPEN_MINUTES = 20;
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const CODE_RANDOM_LENGTH = 8;
 
 export type LiveSessionStatus = "Upcoming" | "Live" | "Finished";
 
@@ -144,16 +146,15 @@ export function getSessionNumber(id: string): string {
   return id.slice(-3).toUpperCase();
 }
 
-/** Generates a random single-student Session Code string. */
+/** Generates a cryptographically random single-student Session Code string. */
 export function generateCodeValue(
   sessionId: string,
   sessionSlug?: string | null,
 ): string {
   let randomPart = "";
 
-  for (let index = 0; index < 6; index += 1) {
-    randomPart +=
-      CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  for (let index = 0; index < CODE_RANDOM_LENGTH; index += 1) {
+    randomPart += CODE_ALPHABET[randomInt(0, CODE_ALPHABET.length)];
   }
 
   const cleanSlug =

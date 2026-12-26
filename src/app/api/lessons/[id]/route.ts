@@ -1,6 +1,13 @@
 import { logActivity } from "@/lib/activity";
-import { apiError, apiSuccess, withAdminGuard } from "@/lib/apiResponse";
+import {
+  apiError,
+  apiSuccess,
+  getAuthSession,
+  isAdminSession,
+  withAdminGuard,
+} from "@/lib/apiResponse";
 import { db } from "@/lib/db";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -16,6 +23,7 @@ export async function GET(
 ) {
   const { id } = await params;
   try {
+    const isAdmin = isAdminSession(await getAuthSession());
     const lesson = await db.lesson.findUnique({
       where: { id },
       include: {
@@ -25,6 +33,9 @@ export async function GET(
           },
         },
         answers: {
+          ...(isAdmin
+            ? {}
+            : { where: { status: "PUBLISHED", isVisible: true } }),
           orderBy: { order: "asc" },
         },
       },
@@ -34,7 +45,10 @@ export async function GET(
       return NextResponse.json({ error: "الدرس غير موجود" }, { status: 404 });
     }
 
-    return NextResponse.json(lesson);
+    return NextResponse.json(
+      lesson,
+      isAdmin ? { headers: PRIVATE_NO_STORE_HEADERS } : undefined,
+    );
   } catch (error) {
     console.error("Error fetching lesson:", error);
     return NextResponse.json(

@@ -7,6 +7,7 @@ import {
 } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { validateEgyptianPhone } from "@/lib/phoneUtils";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { evaluateQuizEligibility } from "@/lib/quizEvaluation";
 import { z } from "zod";
 
@@ -77,17 +78,21 @@ export async function POST(request: Request) {
       return apiError(eligibility.error, eligibility.status);
     }
 
-    return apiSuccess({
-      allowed: eligibility.allowed,
-      attemptsUsed: eligibility.attemptsUsed,
-      maxAttempts: eligibility.maxAttempts,
-      normalizedPhone,
-      participant: participant
-        ? {
-            name: participant.name,
-          }
-        : null,
-    });
+    return apiSuccess(
+      {
+        allowed: eligibility.allowed,
+        attemptsUsed: eligibility.attemptsUsed,
+        maxAttempts: eligibility.maxAttempts,
+        normalizedPhone,
+        participant: participant
+          ? {
+              name: participant.name,
+            }
+          : null,
+      },
+      200,
+      PRIVATE_NO_STORE_HEADERS,
+    );
   } catch (error) {
     console.error("Error checking eligibility:", error);
     return apiError("حدث خطأ أثناء التحقق من رقم التليفون", 500);

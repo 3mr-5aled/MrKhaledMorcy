@@ -1,6 +1,7 @@
 import { apiError, apiSuccess } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { validateEgyptianPhone } from "@/lib/phoneUtils";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import {
   computeParticipantAveragePercentage,
   projectPublicAttemptResult,
@@ -47,12 +48,16 @@ export async function GET(request: Request) {
     });
 
     if (!participant) {
-      return apiSuccess({
-        found: false,
-        phone: normalizedPhone,
-        participant: null,
-        attempts: [],
-      });
+      return apiSuccess(
+        {
+          found: false,
+          phone: normalizedPhone,
+          participant: null,
+          attempts: [],
+        },
+        200,
+        PRIVATE_NO_STORE_HEADERS,
+      );
     }
 
     const formattedAttempts = participant.attempts.map((attempt) =>
@@ -65,19 +70,23 @@ export async function GET(request: Request) {
     const averagePercentage =
       computeParticipantAveragePercentage(formattedAttempts);
 
-    return apiSuccess({
-      found: true,
-      phone: normalizedPhone,
-      participant: {
-        id: participant.id,
-        name: participant.name,
-        phone: participant.phone,
-        grade: participant.grade,
-        totalAttempts: participant.attempts.length,
-        averagePercentage,
+    return apiSuccess(
+      {
+        found: true,
+        phone: normalizedPhone,
+        participant: {
+          id: participant.id,
+          name: participant.name,
+          phone: participant.phone,
+          grade: participant.grade,
+          totalAttempts: participant.attempts.length,
+          averagePercentage,
+        },
+        attempts: formattedAttempts,
       },
-      attempts: formattedAttempts,
-    });
+      200,
+      PRIVATE_NO_STORE_HEADERS,
+    );
   } catch (error) {
     console.error("Error fetching public quiz results:", error);
     return apiError("حدث خطأ أثناء البحث عن النتائج", 500);
