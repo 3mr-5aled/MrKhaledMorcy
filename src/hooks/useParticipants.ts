@@ -2,7 +2,7 @@
 
 import showToast from "@/lib/toast";
 import type { ParticipantListItem } from "@/types/quiz";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 
 export function useParticipants() {
   const [participants, setParticipants] = useState<ParticipantListItem[]>([]);
@@ -14,36 +14,55 @@ export function useParticipants() {
     string | null
   >(null);
 
-  const fetchParticipants = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (search.trim()) params.set("search", search.trim());
-      if (gradeId) params.set("gradeId", gradeId);
-
-      const res = await fetch(`/api/participants?${params.toString()}`);
-      if (!res.ok) throw new Error("تعذر جلب بيانات الطلاب");
-      setParticipants(await res.json());
-    } catch (err) {
-      showToast.error(err instanceof Error ? err.message : "حدث خطأ");
-    } finally {
-      setIsLoading(false);
-    }
-  }, [search, gradeId]);
-
   useEffect(() => {
-    fetch("/api/grades")
-      .then((r) => r.json())
-      .then((d) => setGrades(Array.isArray(d) ? d : []))
+    const controller = new AbortController();
+    fetch("/api/grades", { signal: controller.signal })
+      .then((r) => (r.ok ? r.json() : []))
+      .then((d) => {
+        if (!controller.signal.aborted) {
+          setGrades(Array.isArray(d) ? d : []);
+        }
+      })
       .catch(() => {});
+    return () => controller.abort();
   }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     const timer = setTimeout(() => {
-      fetchParticipants();
+      setIsLoading(true);
+      void (async () => {
+        try {
+          const params = new URLSearchParams();
+          if (search.trim()) params.set("search", search.trim());
+          if (gradeId) params.set("gradeId", gradeId);
+
+          const res = await fetch(`/api/participants?${params.toString()}`, {
+            signal: controller.signal,
+          });
+          if (!res.ok) throw new Error("تعذر جلب بيانات الطلاب");
+          const data = await res.json();
+          if (!controller.signal.aborted) {
+            setParticipants(Array.isArray(data) ? data : []);
+          }
+        } catch (err) {
+          if (err instanceof DOMException && err.name === "AbortError") {
+            return;
+          }
+          showToast.error(err instanceof Error ? err.message : "حدث خطأ");
+        } finally {
+          if (!controller.signal.aborted) {
+            setIsLoading(false);
+          }
+        }
+      })();
     }, 250);
-    return () => clearTimeout(timer);
-  }, [fetchParticipants]);
+
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search, gradeId]);
 
   return {
     participants,

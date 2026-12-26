@@ -75,14 +75,21 @@ export function useQuizzes() {
         fetch("/api/grades"),
       ]);
 
+      if (!quizzesRes.ok || !gradesRes.ok) {
+        throw new Error("Failed to fetch data");
+      }
+
       const [quizzesData, gradesData] = await Promise.all([
         quizzesRes.json(),
         gradesRes.json(),
       ]);
 
-      setQuizzes(quizzesData);
-      setGrades(gradesData);
-    } catch (error) {
+      const safeQuizzes = Array.isArray(quizzesData) ? quizzesData : [];
+      setQuizzes(safeQuizzes);
+      setGrades(Array.isArray(gradesData) ? gradesData : []);
+      const maxPage = Math.max(1, Math.ceil(safeQuizzes.length / itemsPerPage));
+      setCurrentPage((prev) => Math.min(prev, maxPage));
+    } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
     } finally {
       setIsLoading(false);
@@ -107,10 +114,11 @@ export function useQuizzes() {
 
     try {
       const res = await fetch(`/api/units?gradeId=${gradeId}`);
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      setUnits(data);
+      setUnits(Array.isArray(data) ? data : []);
       setLessons([]);
-    } catch (error) {
+    } catch {
       showToast.error("حدث خطأ أثناء جلب الوحدات");
     }
   };
@@ -126,9 +134,10 @@ export function useQuizzes() {
 
     try {
       const res = await fetch(`/api/lessons?unitId=${unitId}`);
+      if (!res.ok) throw new Error();
       const data = await res.json();
-      setLessons(data);
-    } catch (error) {
+      setLessons(Array.isArray(data) ? data : []);
+    } catch {
       showToast.error("حدث خطأ أثناء جلب الدروس");
     }
   };

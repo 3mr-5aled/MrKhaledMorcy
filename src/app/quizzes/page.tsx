@@ -2,11 +2,14 @@
 
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 function QuizzesContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const gradeParam = searchParams.get("grade") || "";
+  const unitParam = searchParams.get("unit") || "";
+
   const [grades, setGrades] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
   const [quizzes, setQuizzes] = useState<any[]>([]);
@@ -14,166 +17,123 @@ function QuizzesContent() {
   const [selectedUnit, setSelectedUnit] = useState<string>("");
   const [isLoading, setIsLoading] = useState(true);
   const [isContentLoading, setIsContentLoading] = useState(false);
+  const unitsCacheRef = useRef<{ gradeId: string; units: any[] }>({
+    gradeId: "",
+    units: [],
+  });
 
   useEffect(() => {
-    fetchGrades();
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch("/api/grades", { signal: controller.signal });
+        if (!res.ok) throw new Error("Failed to fetch grades");
+        const data = await res.json();
+        if (!controller.signal.aborted) {
+          setGrades(Array.isArray(data) ? data : []);
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Error fetching grades:", error);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    })();
+    return () => controller.abort();
   }, []);
 
+  // URL searchParams are the single source of truth — eliminates double-fetch flicker and races
   useEffect(() => {
-    // Load grade and unit from URL parameters
-    const gradeParam = searchParams.get("grade");
-    const unitParam = searchParams.get("unit");
+    if (grades.length === 0) return;
 
-    if (gradeParam && grades.length > 0) {
-      const loadData = async () => {
-        const fetchedUnits = await handleGradeSelect(
-          gradeParam,
-          false,
-          !unitParam,
-        );
-        if (unitParam && fetchedUnits) {
-          // Find the unit in the fetched units
-          const unit = fetchedUnits.find((u: any) => u.slug === unitParam);
-          if (unit) {
-            await handleUnitSelect(unitParam, false, fetchedUnits);
-          } else {
-            const grade = grades.find((g) => g.slug === gradeParam);
-            if (grade) await fetchQuizzes({ gradeId: grade.id });
-          }
-        }
-      };
-      loadData();
-    }
-  }, [searchParams, grades]);
+    const controller = new AbortController();
+    const grade = grades.find((g) => g.slug === gradeParam);
 
-  const fetchGrades = async () => {
-    try {
-      const res = await fetch("/api/grades");
-      const data = await res.json();
-      setGrades(data);
-    } catch (error) {
-      console.error("Error fetching grades:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const fetchQuizzes = async ({
-    gradeId,
-    unitId,
-  }: {
-    gradeId?: string;
-    unitId?: string;
-  }) => {
-    setIsContentLoading(true);
-    try {
-      const query = unitId
-        ? `unitId=${unitId}`
-        : gradeId
-          ? `gradeId=${gradeId}`
-          : "";
-      if (!query) {
-        setQuizzes([]);
-        return;
-      }
-      const res = await fetch(`/api/quiz-public/quizzes?${query}`);
-      const data = await res.json();
-
-      const publishedQuizzes = Array.isArray(data)
-        ? data.filter(
-            (quiz: any) => quiz.status === "PUBLISHED" && quiz.isVisible === true,
-          )
-        : [];
-
-      setQuizzes(publishedQuizzes);
-    } catch (error) {
-      console.error("Error fetching quizzes:", error);
-      setQuizzes([]);
-    } finally {
-      setIsContentLoading(false);
-    }
-  };
-
-  const handleGradeSelect = async (
-    gradeSlug: string,
-    updateUrl = true,
-    shouldFetchQuizzes = true,
-  ) => {
-    if (!gradeSlug) {
+    if (!grade) {
       setSelectedGrade("");
       setSelectedUnit("");
       setUnits([]);
       setQuizzes([]);
-      if (updateUrl) {
-        router.push("/quizzes", { scroll: false });
-      }
-      return [];
-    }
-
-    const grade = grades.find((g) => g.slug === gradeSlug);
-    if (!grade) return [];
-
-    setSelectedGrade(grade.id);
-    setSelectedUnit("");
-    setQuizzes([]);
-
-    if (updateUrl) {
-      const params = new URLSearchParams();
-      params.set("grade", gradeSlug);
-      router.push(`/quizzes?${params.toString()}`, { scroll: false });
-    }
-
-    try {
-      const unitsPromise = fetch(`/api/units?gradeId=${grade.id}`).then((r) =>
-        r.json(),
-      );
-      const [unitsData] = await Promise.all([
-        unitsPromise,
-        shouldFetchQuizzes ? fetchQuizzes({ gradeId: grade.id }) : Promise.resolve(),
-      ]);
-      setUnits(Array.isArray(unitsData) ? unitsData : []);
-      return Array.isArray(unitsData) ? unitsData : [];
-    } catch (error) {
-      console.error("Error fetching units:", error);
-      return [];
-    }
-  };
-
-  const handleUnitSelect = async (
-    unitSlug: string,
-    updateUrl = true,
-    unitsArray?: any[],
-  ) => {
-    if (!unitSlug) {
-      setSelectedUnit("");
-      if (updateUrl && selectedGrade) {
-        const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
-        const params = new URLSearchParams();
-        if (selectedGradeObj) params.set("grade", selectedGradeObj.slug);
-        router.push(`/quizzes?${params.toString()}`, { scroll: false });
-      }
-      if (selectedGrade) {
-        await fetchQuizzes({ gradeId: selectedGrade });
-      }
+      setIsContentLoading(false);
       return;
     }
 
-    // Use provided units array or fall back to state
-    const availableUnits = unitsArray || units;
-    const unit = availableUnits.find((u) => u.slug === unitSlug);
-    if (!unit) return;
+    setSelectedGrade(grade.id);
 
-    setSelectedUnit(unit.id);
+    void (async () => {
+      try {
+        let gradeUnits = unitsCacheRef.current.units;
+        if (unitsCacheRef.current.gradeId !== grade.id) {
+          setUnits([]);
+          setSelectedUnit("");
+          const unitsRes = await fetch(`/api/units?gradeId=${grade.id}`, {
+            signal: controller.signal,
+          });
+          if (!unitsRes.ok) throw new Error("Failed to fetch units");
+          const unitsData = await unitsRes.json();
+          if (controller.signal.aborted) return;
+          gradeUnits = Array.isArray(unitsData) ? unitsData : [];
+          unitsCacheRef.current = { gradeId: grade.id, units: gradeUnits };
+          setUnits(gradeUnits);
+        }
 
-    if (updateUrl && selectedGrade) {
-      const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
-      const params = new URLSearchParams();
-      if (selectedGradeObj) params.set("grade", selectedGradeObj.slug);
-      params.set("unit", unitSlug);
-      router.push(`/quizzes?${params.toString()}`, { scroll: false });
+        const unit = unitParam
+          ? gradeUnits.find((u: any) => u.slug === unitParam)
+          : null;
+
+        setSelectedUnit(unit ? unit.id : "");
+        setIsContentLoading(true);
+
+        const query = unit ? `unitId=${unit.id}` : `gradeId=${grade.id}`;
+        const quizzesRes = await fetch(`/api/quiz-public/quizzes?${query}`, {
+          signal: controller.signal,
+        });
+        if (!quizzesRes.ok) throw new Error("Failed to fetch quizzes");
+        const data = await quizzesRes.json();
+        if (controller.signal.aborted) return;
+
+        const publishedQuizzes = Array.isArray(data)
+          ? data.filter(
+              (quiz: any) =>
+                quiz.status === "PUBLISHED" && quiz.isVisible === true,
+            )
+          : [];
+        setQuizzes(publishedQuizzes);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Error loading quizzes:", error);
+          setQuizzes([]);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsContentLoading(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [grades, gradeParam, unitParam]);
+
+  const handleGradeSelect = (gradeSlug: string) => {
+    if (!gradeSlug) {
+      router.push("/quizzes", { scroll: false });
+      return;
     }
+    const params = new URLSearchParams();
+    params.set("grade", gradeSlug);
+    router.push(`/quizzes?${params.toString()}`, { scroll: false });
+  };
 
-    await fetchQuizzes({ unitId: unit.id });
+  const handleUnitSelect = (unitSlug: string) => {
+    const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
+    if (!selectedGradeObj) return;
+    const params = new URLSearchParams();
+    params.set("grade", selectedGradeObj.slug);
+    if (unitSlug) params.set("unit", unitSlug);
+    router.push(`/quizzes?${params.toString()}`, { scroll: false });
   };
 
   const groupedQuizzes = quizzes

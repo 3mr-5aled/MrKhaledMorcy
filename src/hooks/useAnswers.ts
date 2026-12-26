@@ -93,14 +93,21 @@ export function useAnswers() {
         fetch("/api/grades"),
       ]);
 
+      if (!answersRes.ok || !gradesRes.ok) {
+        throw new Error("Failed to fetch data");
+      }
+
       const [answersData, gradesData] = await Promise.all([
         answersRes.json(),
         gradesRes.json(),
       ]);
 
-      setAnswers(answersData);
-      setGrades(gradesData);
-    } catch (error) {
+      const safeAnswers = Array.isArray(answersData) ? answersData : [];
+      setAnswers(safeAnswers);
+      setGrades(Array.isArray(gradesData) ? gradesData : []);
+      const maxPage = Math.max(1, Math.ceil(safeAnswers.length / itemsPerPage));
+      setCurrentPage((prev) => Math.min(prev, maxPage));
+    } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
     } finally {
       setIsLoading(false);
@@ -114,8 +121,8 @@ export function useAnswers() {
 
     if (gradeId) {
       const res = await fetch(`/api/units?gradeId=${gradeId}`);
-      const data = await res.json();
-      setUnits(data);
+      const data = res.ok ? await res.json() : [];
+      setUnits(Array.isArray(data) ? data : []);
     } else {
       setUnits([]);
       setLessons([]);
@@ -128,8 +135,8 @@ export function useAnswers() {
 
     if (unitId) {
       const res = await fetch(`/api/lessons?unitId=${unitId}`);
-      const data = await res.json();
-      setLessons(data);
+      const data = res.ok ? await res.json() : [];
+      setLessons(Array.isArray(data) ? data : []);
     } else {
       setLessons([]);
     }

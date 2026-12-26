@@ -4,11 +4,14 @@ import { toSafeHref, toSafeYouTubeEmbedUrl } from "@/lib/urlSafety";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 
 function AnswersContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const gradeParam = searchParams.get("grade") || "";
+  const unitParam = searchParams.get("unit") || "";
+
   const [grades, setGrades] = useState<any[]>([]);
   const [units, setUnits] = useState<any[]>([]);
   const [answers, setAnswers] = useState<any[]>([]);
@@ -17,105 +20,129 @@ function AnswersContent() {
   const [isLoading, setIsLoading] = useState(true);
   const [isContentLoading, setIsContentLoading] = useState(false);
   const [selectedImage, setSelectedImage] = useState<string | null>(null);
+  const unitsCacheRef = useRef<{ gradeId: string; units: any[] }>({
+    gradeId: "",
+    units: [],
+  });
 
   useEffect(() => {
-    fetchGrades();
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch("/api/grades", { signal: controller.signal });
+        if (!res.ok) throw new Error("Failed to fetch grades");
+        const data = await res.json();
+        if (!controller.signal.aborted) {
+          setGrades(Array.isArray(data) ? data : []);
+        }
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Error fetching grades:", error);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
+    })();
+    return () => controller.abort();
   }, []);
 
+  // URL searchParams are the single source of truth — eliminates double-fetch flicker and races
   useEffect(() => {
-    // Load grade and unit from URL parameters
-    const gradeParam = searchParams.get("grade");
-    const unitParam = searchParams.get("unit");
+    if (grades.length === 0) return;
 
-    if (gradeParam && grades.length > 0) {
-      const loadData = async () => {
-        const fetchedUnits = await handleGradeSelect(gradeParam, false);
-        if (unitParam && fetchedUnits) {
-          // Find the unit in the fetched units
-          const unit = fetchedUnits.find((u: any) => u.slug === unitParam);
-          if (unit) {
-            handleUnitSelect(unitParam, false, fetchedUnits);
-          }
-        }
-      };
-      loadData();
+    const controller = new AbortController();
+    const grade = grades.find((g) => g.slug === gradeParam);
+
+    if (!grade) {
+      setSelectedGrade("");
+      setSelectedUnit("");
+      setUnits([]);
+      setAnswers([]);
+      setIsContentLoading(false);
+      return;
     }
-  }, [searchParams, grades]);
-
-  const fetchGrades = async () => {
-    try {
-      const res = await fetch("/api/grades");
-      const data = await res.json();
-      setGrades(data);
-    } catch (error) {
-      console.error("Error fetching grades:", error);
-    } finally {
-      setIsLoading(false);
-    }
-  };
-
-  const handleGradeSelect = async (gradeSlug: string, updateUrl = true) => {
-    const grade = grades.find((g) => g.slug === gradeSlug);
-    if (!grade) return;
 
     setSelectedGrade(grade.id);
-    setSelectedUnit("");
-    setAnswers([]);
 
-    if (updateUrl) {
-      const params = new URLSearchParams();
-      if (gradeSlug) params.set("grade", gradeSlug);
-      router.push(`/answers?${params.toString()}`, { scroll: false });
-    }
+    void (async () => {
+      try {
+        let gradeUnits = unitsCacheRef.current.units;
+        if (unitsCacheRef.current.gradeId !== grade.id) {
+          setUnits([]);
+          setSelectedUnit("");
+          setAnswers([]);
+          const unitsRes = await fetch(`/api/units?gradeId=${grade.id}`, {
+            signal: controller.signal,
+          });
+          if (!unitsRes.ok) throw new Error("Failed to fetch units");
+          const unitsData = await unitsRes.json();
+          if (controller.signal.aborted) return;
+          gradeUnits = Array.isArray(unitsData) ? unitsData : [];
+          unitsCacheRef.current = { gradeId: grade.id, units: gradeUnits };
+          setUnits(gradeUnits);
+        }
 
-    try {
-      const res = await fetch(`/api/units?gradeId=${grade.id}`);
-      const data = await res.json();
-      setUnits(data);
-      return data; // Return the units data
-    } catch (error) {
-      console.error("Error fetching units:", error);
-      return [];
+        const unit = unitParam
+          ? gradeUnits.find((u: any) => u.slug === unitParam)
+          : null;
+
+        if (!unit) {
+          setSelectedUnit("");
+          setAnswers([]);
+          setIsContentLoading(false);
+          return;
+        }
+
+        setSelectedUnit(unit.id);
+        setIsContentLoading(true);
+
+        const ansRes = await fetch(`/api/answers?unitId=${unit.id}`, {
+          signal: controller.signal,
+        });
+        if (!ansRes.ok) throw new Error("Failed to fetch answers");
+        const data = await ansRes.json();
+        if (controller.signal.aborted) return;
+
+        const publishedAnswers = Array.isArray(data)
+          ? data.filter(
+              (answer: any) =>
+                answer.status === "PUBLISHED" && answer.isVisible === true,
+            )
+          : [];
+        setAnswers(publishedAnswers);
+      } catch (error) {
+        if (!(error instanceof DOMException && error.name === "AbortError")) {
+          console.error("Error loading answers:", error);
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsContentLoading(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, [grades, gradeParam, unitParam]);
+
+  const handleGradeSelect = (gradeSlug: string) => {
+    if (!gradeSlug) {
+      router.push("/answers", { scroll: false });
+      return;
     }
+    const params = new URLSearchParams();
+    params.set("grade", gradeSlug);
+    router.push(`/answers?${params.toString()}`, { scroll: false });
   };
 
-  const handleUnitSelect = async (
-    unitSlug: string,
-    updateUrl = true,
-    unitsArray?: any[],
-  ) => {
-    // Use provided units array or fall back to state
-    const availableUnits = unitsArray || units;
-    const unit = availableUnits.find((u) => u.slug === unitSlug);
-    if (!unit) return;
-
-    setSelectedUnit(unit.id);
-
-    if (updateUrl && selectedGrade) {
-      const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
-      const params = new URLSearchParams();
-      if (selectedGradeObj) params.set("grade", selectedGradeObj.slug);
-      if (unitSlug) params.set("unit", unitSlug);
-      router.push(`/answers?${params.toString()}`, { scroll: false });
-    }
-
-    setIsContentLoading(true);
-    try {
-      const res = await fetch(`/api/answers?unitId=${unit.id}`);
-      const data = await res.json();
-
-      // Client-side filtering to ensure only published and visible answers are shown
-      const publishedAnswers = data.filter(
-        (answer: any) =>
-          answer.status === "PUBLISHED" && answer.isVisible === true,
-      );
-
-      setAnswers(publishedAnswers);
-    } catch (error) {
-      console.error("Error fetching answers:", error);
-    } finally {
-      setIsContentLoading(false);
-    }
+  const handleUnitSelect = (unitSlug: string) => {
+    const selectedGradeObj = grades.find((g) => g.id === selectedGrade);
+    if (!selectedGradeObj) return;
+    const params = new URLSearchParams();
+    params.set("grade", selectedGradeObj.slug);
+    if (unitSlug) params.set("unit", unitSlug);
+    router.push(`/answers?${params.toString()}`, { scroll: false });
   };
 
   const groupedAnswers = answers
