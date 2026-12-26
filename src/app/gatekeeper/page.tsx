@@ -4,23 +4,28 @@ import { sanitizeCallbackUrl } from "@/lib/urlSafety";
 import { signIn } from "next-auth/react";
 import Image from "next/image";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Suspense, useState } from "react";
 
+type LoginStatus = "idle" | "authenticating" | "redirecting";
+
 function LoginContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const callbackUrl = sanitizeCallbackUrl(searchParams.get("callbackUrl"));
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [isLoading, setIsLoading] = useState(false);
+  const [status, setStatus] = useState<LoginStatus>("idle");
+
+  const isLoading = status !== "idle";
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isLoading) return;
+
     setError("");
-    setIsLoading(true);
+    setStatus("authenticating");
 
     try {
       const result = await signIn("credentials", {
@@ -29,16 +34,24 @@ function LoginContent() {
         redirect: false,
       });
 
-      if (result?.error) {
-        setError(result.error);
-      } else if (result?.ok) {
-        router.push(callbackUrl);
-        router.refresh();
+      if (!result || result.error || !result.ok) {
+        setError(
+          result?.error && result.error !== "CredentialsSignin"
+            ? result.error
+            : "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+        );
+        setStatus("idle");
+        return;
       }
+
+      // Keep the loading state active until the browser finishes navigating.
+      // Using location.replace avoids the App Router router.push + router.refresh race
+      // and ensures NextAuth SessionProvider picks up the fresh session cookie immediately.
+      setStatus("redirecting");
+      window.location.replace(callbackUrl);
     } catch {
       setError("حدث خطأ غير متوقع. حاول مرة أخرى");
-    } finally {
-      setIsLoading(false);
+      setStatus("idle");
     }
   };
 
@@ -138,7 +151,9 @@ function LoginContent() {
                       d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
                     ></path>
                   </svg>
-                  جاري تسجيل الدخول...
+                  {status === "redirecting"
+                    ? "جاري فتح لوحة التحكم..."
+                    : "جاري التحقق من البيانات..."}
                 </span>
               ) : (
                 "تسجيل الدخول"

@@ -1,20 +1,13 @@
 import { PrismaClient } from "@prisma/client";
 
-const globalForPrisma = global as unknown as { prisma: PrismaClient };
+const globalForPrisma = globalThis as unknown as { prisma?: PrismaClient };
 
 export const db =
-  globalForPrisma.prisma ||
+  globalForPrisma.prisma ??
   new PrismaClient({
     log: process.env.NODE_ENV === "development" ? ["error", "warn"] : ["error"],
   });
 
-if (process.env.NODE_ENV !== "production") {
-  globalForPrisma.prisma = db;
-}
-
-// Graceful shutdown
-if (process.env.NODE_ENV === "production") {
-  process.on("beforeExit", async () => {
-    await db.$disconnect();
-  });
-}
+// Cache singleton across both development HMR and serverless route bundles
+// so auth and admin routes reuse the same warm PostgreSQL connection pool.
+globalForPrisma.prisma = db;

@@ -243,7 +243,6 @@ export default function Sidebar({ onClose, onNavigate }: SidebarProps) {
               <li key={item.href}>
                 <Link
                   href={item.href}
-                  prefetch={true}
                   onClick={() => onNavigate?.()}
                   className={`flex items-center gap-3 px-4 py-3 rounded-xl transition-all duration-200 ${
                     isActive
