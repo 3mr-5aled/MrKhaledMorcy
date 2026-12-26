@@ -1,5 +1,7 @@
-import { useEffect, useState } from "react";
+"use client";
+
 import showToast from "@/lib/toast";
+import { useCallback, useEffect, useState } from "react";
 
 export interface Student {
   id: string;
@@ -30,15 +32,47 @@ export interface Grade {
   order: number;
 }
 
-export const emptyForm = {
+export interface StudentFormData {
+  name: string;
+  gradeId: string;
+  studentGrade: number;
+  testGrade: number;
+  position: "FIRST" | "SECOND" | "THIRD" | "NONE";
+  image: string;
+  isVisible: boolean;
+}
+
+export const emptyForm: StudentFormData = {
   name: "",
   gradeId: "",
   studentGrade: 0,
   testGrade: 0,
-  position: "NONE" as "FIRST" | "SECOND" | "THIRD" | "NONE",
+  position: "NONE",
   image: "",
   isVisible: true,
 };
+
+const POSITION_WEIGHT: Record<Student["position"], number> = {
+  FIRST: 1,
+  SECOND: 2,
+  THIRD: 3,
+  NONE: 4,
+};
+
+export function getStudentScorePercent(student: Pick<Student, "studentGrade" | "testGrade">): number {
+  if (!student.testGrade) return 0;
+  return Math.round((student.studentGrade / student.testGrade) * 100);
+}
+
+export function sortLeaderboardStudents(list: Student[]): Student[] {
+  return [...list].sort((a, b) => {
+    const posDiff = POSITION_WEIGHT[a.position] - POSITION_WEIGHT[b.position];
+    if (posDiff !== 0) return posDiff;
+    const pctDiff = getStudentScorePercent(b) - getStudentScorePercent(a);
+    if (pctDiff !== 0) return pctDiff;
+    return a.name.localeCompare(b.name, "ar");
+  });
+}
 
 export function useStudents() {
   const [students, setStudents] = useState<Student[]>([]);
@@ -51,16 +85,17 @@ export function useStudents() {
     show: boolean;
     ids: string[];
   }>({ show: false, ids: [] });
+  const [isSaving, setIsSaving] = useState(false);
+  const [isDeleting, setIsDeleting] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
 
-  const [formData, setFormData] = useState(emptyForm);
+  const [formData, setFormData] = useState<StudentFormData>(emptyForm);
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imagePreview, setImagePreview] = useState<string>("");
   const [showImageEditor, setShowImageEditor] = useState(false);
   const [editingImageUrl, setEditingImageUrl] = useState<string>("");
-  const [currentPage, setCurrentPage] = useState(1);
-  const studentsPerPage = 10;
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [studentsResponse, gradesResponse] = await Promise.all([
         fetch("/api/students"),
@@ -70,13 +105,7 @@ export function useStudents() {
       if (studentsResponse.ok) {
         const studentsData = await studentsResponse.json();
         const safeStudents = Array.isArray(studentsData) ? studentsData : [];
-        const sorted = [...safeStudents].sort(
-          (a: Student, b: Student) =>
-            new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime(),
-        );
-        setStudents(sorted);
-        const maxPage = Math.max(1, Math.ceil(sorted.length / studentsPerPage));
-        setCurrentPage((prev) => Math.min(prev, maxPage));
+        setStudents(sortLeaderboardStudents(safeStudents));
       }
 
       if (gradesResponse.ok) {
@@ -89,22 +118,69 @@ export function useStudents() {
     } finally {
       setLoading(false);
     }
-  };
-
-  useEffect(() => {
-    void (async () => {
-      await fetchData();
-    })();
   }, []);
 
-  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const [studentsResponse, gradesResponse] = await Promise.all([
+          fetch("/api/students", { signal: controller.signal }),
+          fetch("/api/grades", { signal: controller.signal }),
+        ]);
+
+        if (controller.signal.aborted) return;
+
+        if (studentsResponse.ok) {
+          const studentsData = await studentsResponse.json();
+          const safeStudents = Array.isArray(studentsData) ? studentsData : [];
+          if (!controller.signal.aborted) {
+            setStudents(sortLeaderboardStudents(safeStudents));
+          }
+        }
+
+        if (gradesResponse.ok) {
+          const gradesData = await gradesResponse.json();
+          if (!controller.signal.aborted) {
+            setGrades(Array.isArray(gradesData) ? gradesData : []);
+          }
+        }
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") return;
+        console.error("Error fetching data:", error);
+        showToast.error("حدث خطأ أثناء جلب البيانات");
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    })();
+
+    return () => controller.abort();
+  }, []);
+
+  const openCreateModal = useCallback((defaultGradeId = "") => {
+    setEditingStudent(null);
+    setFormData({ ...emptyForm, gradeId: defaultGradeId });
+    setImagePreview("");
+    setShowModal(true);
+  }, []);
+
+  const closeModal = useCallback(() => {
+    setShowModal(false);
+    setEditingStudent(null);
+    setImagePreview("");
+  }, []);
+
+  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
 
     const file = files[0];
+    e.target.value = "";
     const reader = new FileReader();
-    reader.onload = (e) => {
-      setEditingImageUrl(e.target?.result as string);
+    reader.onload = (ev) => {
+      setEditingImageUrl((ev.target?.result as string) || "");
       setShowImageEditor(true);
     };
     reader.readAsDataURL(file);
@@ -137,11 +213,17 @@ export function useStudents() {
     }
   };
 
+  const handleClearImage = () => {
+    setFormData((prev) => ({ ...prev, image: "" }));
+    setImagePreview("");
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
 
     if (
-      !formData.name ||
+      !formData.name.trim() ||
       !formData.gradeId ||
       formData.studentGrade === undefined ||
       formData.testGrade === undefined ||
@@ -151,6 +233,7 @@ export function useStudents() {
       return;
     }
 
+    setIsSaving(true);
     try {
       const method = editingStudent ? "PUT" : "POST";
       const url = editingStudent
@@ -160,26 +243,71 @@ export function useStudents() {
       const response = await fetch(url, {
         method,
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({
+          ...formData,
+          name: formData.name.trim(),
+        }),
+      });
+
+      if (!response.ok) {
+        const errBody = await response.json().catch(() => ({}));
+        throw new Error(errBody.error || "حدث خطأ أثناء حفظ البيانات");
+      }
+
+      showToast.success(
+        editingStudent ? "تم تحديث بيانات الطالب" : "تم إضافة الطالب بنجاح",
+      );
+      closeModal();
+      await fetchData();
+    } catch (error) {
+      showToast.error(
+        error instanceof Error ? error.message : "حدث خطأ أثناء الحفظ",
+      );
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleToggleVisibility = async (student: Student) => {
+    if (togglingId === student.id) return;
+    const nextVisible = !student.isVisible;
+    setTogglingId(student.id);
+
+    setStudents((prev) =>
+      prev.map((s) =>
+        s.id === student.id ? { ...s, isVisible: nextVisible } : s,
+      ),
+    );
+
+    try {
+      const response = await fetch(`/api/students/${student.id}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isVisible: nextVisible }),
       });
 
       if (!response.ok) throw new Error();
 
       showToast.success(
-        editingStudent ? "تم تحديث بيانات الطالب" : "تم إضافة الطالب",
+        nextVisible
+          ? `تم إظهار «${student.name}» في المتصدرين`
+          : `تم إخفاء «${student.name}» مؤقتاً`,
       );
-      setShowModal(false);
-      setEditingStudent(null);
-      setFormData(emptyForm);
-      setImagePreview("");
-      fetchData();
-    } catch (error) {
-      console.error("Error saving student:", error);
-      showToast.error("حدث خطأ");
+    } catch {
+      setStudents((prev) =>
+        prev.map((s) =>
+          s.id === student.id ? { ...s, isVisible: student.isVisible } : s,
+        ),
+      );
+      showToast.error("فشل تحديث حالة الظهور");
+    } finally {
+      setTogglingId(null);
     }
   };
 
   const handleDelete = async (ids: string[]) => {
+    if (ids.length === 0 || isDeleting) return;
+    setIsDeleting(true);
     try {
       const deleteRequests = async () => {
         const responses = await Promise.all(
@@ -192,15 +320,17 @@ export function useStudents() {
 
       await showToast.promise(deleteRequests(), {
         loading: "جاري الحذف...",
-        success: `تم حذف ${ids.length} طالب`,
+        success: ids.length === 1 ? "تم حذف الطالب بنجاح" : `تم حذف ${ids.length} طلاب`,
         error: "فشل حذف بعض الطلاب",
       });
 
-      fetchData();
-      setSelectedStudents([]);
+      setSelectedStudents((prev) => prev.filter((id) => !ids.includes(id)));
       setDeleteConfirm({ show: false, ids: [] });
+      await fetchData();
     } catch (error) {
       console.error("Delete error:", error);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -219,31 +349,20 @@ export function useStudents() {
     setShowModal(true);
   };
 
-  const handleSelectAll = () => {
-    if (selectedStudents.length === students.length) {
-      setSelectedStudents([]);
-    } else {
-      setSelectedStudents(students.map((s) => s.id));
-    }
-  };
-
   const handleSelectStudent = (id: string) => {
     setSelectedStudents((prev) =>
       prev.includes(id) ? prev.filter((sid) => sid !== id) : [...prev, id],
     );
   };
 
-  const indexOfLastStudent = currentPage * studentsPerPage;
-  const indexOfFirstStudent = indexOfLastStudent - studentsPerPage;
-  const currentStudents = students.slice(
-    indexOfFirstStudent,
-    indexOfLastStudent,
-  );
-  const totalPages = Math.ceil(students.length / studentsPerPage);
-
-  const handlePageChange = (pageNumber: number) => {
-    setCurrentPage(pageNumber);
-    window.scrollTo({ top: 0, behavior: "smooth" });
+  const toggleSelectGroup = (ids: string[]) => {
+    const allSelected =
+      ids.length > 0 && ids.every((id) => selectedStudents.includes(id));
+    if (allSelected) {
+      setSelectedStudents((prev) => prev.filter((id) => !ids.includes(id)));
+    } else {
+      setSelectedStudents((prev) => Array.from(new Set([...prev, ...ids])));
+    }
   };
 
   return {
@@ -251,34 +370,30 @@ export function useStudents() {
     grades,
     loading,
     showModal,
-    setShowModal,
     editingStudent,
-    setEditingStudent,
     selectedStudents,
-    setSelectedStudents,
     deleteConfirm,
     setDeleteConfirm,
+    isSaving,
+    isDeleting,
+    togglingId,
     formData,
     setFormData,
     uploadingImage,
     imagePreview,
-    setImagePreview,
     showImageEditor,
     setShowImageEditor,
     editingImageUrl,
-    setEditingImageUrl,
-    currentPage,
-    setCurrentPage,
-    currentStudents,
-    totalPages,
-    handlePageChange,
+    openCreateModal,
+    closeModal,
     handleFileSelect,
     handleImageEditorSave,
+    handleClearImage,
     handleSubmit,
+    handleToggleVisibility,
     handleDelete,
     handleEdit,
-    handleSelectAll,
     handleSelectStudent,
-    fetchData,
+    toggleSelectGroup,
   };
 }
