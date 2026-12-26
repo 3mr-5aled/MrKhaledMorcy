@@ -1,9 +1,11 @@
-import { useEffect, useState } from "react";
+"use client";
+
 import { egyptWallClockDateToUTC, toEgyptTime } from "@/lib/dateUtils";
 import showToast from "@/lib/toast";
 import { isSafeGoogleFormUrl } from "@/lib/urlSafety";
 import type { Grade, Lesson, Unit } from "@/types/entities";
 import type { NativeQuizDTO } from "@/types/quiz";
+import { useCallback, useEffect, useMemo, useState } from "react";
 
 export type AdminQuizItem = Omit<NativeQuizDTO, "sections"> & {
   sections?: NativeQuizDTO["sections"];
@@ -41,12 +43,24 @@ const emptyForm: QuizFormData = {
   isVisible: true,
 };
 
+export function getQuizGradeId(quiz: AdminQuizItem): string {
+  return (
+    quiz.gradeId || quiz.unit?.gradeId || quiz.lesson?.unit?.gradeId || ""
+  );
+}
+
+export function getQuizUnitId(quiz: AdminQuizItem): string {
+  return quiz.unitId || quiz.lesson?.unitId || "";
+}
+
 export function useQuizzes() {
   const [quizzes, setQuizzes] = useState<AdminQuizItem[]>([]);
   const [grades, setGrades] = useState<Grade[]>([]);
   const [units, setUnits] = useState<Unit[]>([]);
   const [lessons, setLessons] = useState<Lesson[]>([]);
+  const [filterGradeUnits, setFilterGradeUnits] = useState<Unit[]>([]);
   const [isLoading, setIsLoading] = useState(true);
+  const [isDeleting, setIsDeleting] = useState(false);
   const [showForm, setShowForm] = useState(false);
   const [editingQuiz, setEditingQuiz] = useState<AdminQuizItem | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -58,14 +72,27 @@ export function useQuizzes() {
   const [selectedGrade, setSelectedGrade] = useState("");
   const [selectedUnit, setSelectedUnit] = useState("");
 
-  // Pagination and search
+  // List filters & pagination
   const [currentPage, setCurrentPage] = useState(1);
+  const [filterGradeId, setFilterGradeIdState] = useState("");
+  const [filterUnitId, setFilterUnitIdState] = useState("");
   const [searchQuery, setSearchQueryState] = useState("");
   const [filterCategory, setFilterCategoryState] = useState<string>("");
   const [filterStatus, setFilterStatusState] = useState<string>("");
   const [filterMode, setFilterModeState] = useState<string>("");
+  const [filterPendingOnly, setFilterPendingOnlyState] = useState(false);
   const itemsPerPage = 10;
 
+  const setFilterGradeId = (gradeId: string) => {
+    setFilterGradeIdState(gradeId);
+    setFilterUnitIdState("");
+    setCurrentPage(1);
+    if (!gradeId) setFilterGradeUnits([]);
+  };
+  const setFilterUnitId = (unitId: string) => {
+    setFilterUnitIdState(unitId);
+    setCurrentPage(1);
+  };
   const setSearchQuery = (value: string) => {
     setSearchQueryState(value);
     setCurrentPage(1);
@@ -82,8 +109,12 @@ export function useQuizzes() {
     setFilterModeState(value);
     setCurrentPage(1);
   };
+  const setFilterPendingOnly = (value: boolean) => {
+    setFilterPendingOnlyState(value);
+    setCurrentPage(1);
+  };
 
-  const fetchData = async () => {
+  const fetchData = useCallback(async () => {
     try {
       const [quizzesRes, gradesRes] = await Promise.all([
         fetch("/api/quizzes"),
@@ -104,20 +135,69 @@ export function useQuizzes() {
         : [];
       setQuizzes(safeQuizzes);
       setGrades(Array.isArray(gradesData) ? gradesData : []);
-      const maxPage = Math.max(1, Math.ceil(safeQuizzes.length / itemsPerPage));
-      setCurrentPage((prev) => Math.min(prev, maxPage));
     } catch {
       showToast.error("حدث خطأ أثناء جلب البيانات");
     } finally {
       setIsLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
+    const controller = new AbortController();
     void (async () => {
-      await fetchData();
+      try {
+        const [quizzesRes, gradesRes] = await Promise.all([
+          fetch("/api/quizzes", { signal: controller.signal }),
+          fetch("/api/grades", { signal: controller.signal }),
+        ]);
+
+        if (!quizzesRes.ok || !gradesRes.ok) {
+          throw new Error("Failed to fetch data");
+        }
+
+        const [quizzesData, gradesData] = await Promise.all([
+          quizzesRes.json(),
+          gradesRes.json(),
+        ]);
+        if (controller.signal.aborted) return;
+
+        setQuizzes(Array.isArray(quizzesData) ? quizzesData : []);
+        setGrades(Array.isArray(gradesData) ? gradesData : []);
+      } catch (err) {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        showToast.error("حدث خطأ أثناء جلب البيانات");
+      } finally {
+        if (!controller.signal.aborted) {
+          setIsLoading(false);
+        }
+      }
     })();
+
+    return () => controller.abort();
   }, []);
+
+  // Load units for the active rail grade filter
+  useEffect(() => {
+    if (!filterGradeId) return;
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const res = await fetch(
+          `/api/units?gradeId=${encodeURIComponent(filterGradeId)}`,
+          { signal: controller.signal },
+        );
+        if (!res.ok) return;
+        const data = await res.json();
+        if (!controller.signal.aborted) {
+          const list = Array.isArray(data) ? (data as Unit[]) : [];
+          setFilterGradeUnits([...list].sort((a, b) => a.order - b.order));
+        }
+      } catch {
+        // Ignore abort / transient errors
+      }
+    })();
+    return () => controller.abort();
+  }, [filterGradeId]);
 
   const handleGradeChange = async (gradeId: string) => {
     setSelectedGrade(gradeId);
@@ -234,7 +314,7 @@ export function useQuizzes() {
       );
       setShowForm(false);
       resetForm();
-      fetchData();
+      void fetchData();
     } catch (error: unknown) {
       showToast.error(
         error instanceof Error ? error.message : "حدث خطأ أثناء حفظ الاختبار",
@@ -297,7 +377,8 @@ export function useQuizzes() {
   };
 
   const handleDelete = async () => {
-    if (!deleteConfirm.id) return;
+    if (!deleteConfirm.id || isDeleting) return;
+    setIsDeleting(true);
 
     try {
       const res = await fetch(`/api/quizzes/${deleteConfirm.id}`, {
@@ -308,27 +389,11 @@ export function useQuizzes() {
 
       showToast.success("تم حذف الاختبار بنجاح");
       setDeleteConfirm({ show: false, id: null });
-      fetchData();
+      void fetchData();
     } catch {
       showToast.error("حدث خطأ أثناء حذف الاختبار");
-    }
-  };
-
-  const handleShare = (quizId: string) => {
-    const url = `${window.location.origin}/quizzes/${quizId}`;
-
-    if (navigator.share) {
-      navigator
-        .share({
-          title: "اختبار",
-          text: "شارك هذا الاختبار مع الطلاب",
-          url: url,
-        })
-        .catch(() => {
-          copyToClipboard(url);
-        });
-    } else {
-      copyToClipboard(url);
+    } finally {
+      setIsDeleting(false);
     }
   };
 
@@ -341,6 +406,24 @@ export function useQuizzes() {
         showToast.error("فشل نسخ الرابط");
       },
     );
+  };
+
+  const handleShare = (quizId: string) => {
+    const url = `${window.location.origin}/quizzes/${quizId}`;
+
+    if (navigator.share) {
+      navigator
+        .share({
+          title: "اختبار",
+          text: "شارك هذا الاختبار مع الطلاب",
+          url,
+        })
+        .catch(() => {
+          copyToClipboard(url);
+        });
+    } else {
+      copyToClipboard(url);
+    }
   };
 
   const handleCopyLink = (quizId: string) => {
@@ -370,38 +453,75 @@ export function useQuizzes() {
           ? "تم إيقاف نشر الاختبار وتحويله لمسودة"
           : "تم نشر الاختبار بنجاح وهو متاح الآن للطلاب!",
       );
-      fetchData();
+      void fetchData();
     } catch {
       showToast.error("حدث خطأ أثناء تحديث حالة النشر");
     }
   };
 
-  const getFilteredQuizzes = () => {
+  const getGradeCount = (gradeId: string) =>
+    quizzes.filter((q) => getQuizGradeId(q) === gradeId).length;
+
+  const pendingQuizzesCount = useMemo(
+    () =>
+      quizzes.filter((q) => {
+        if (filterGradeId && getQuizGradeId(q) !== filterGradeId) return false;
+        return (q.pendingReviewCount ?? 0) > 0;
+      }).length,
+    [quizzes, filterGradeId],
+  );
+
+  const filteredQuizzes = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
     return quizzes
       .filter((quiz) => {
+        if (filterGradeId && getQuizGradeId(quiz) !== filterGradeId) {
+          return false;
+        }
+        if (filterUnitId && getQuizUnitId(quiz) !== filterUnitId) {
+          return false;
+        }
+        if (filterPendingOnly && (quiz.pendingReviewCount ?? 0) === 0) {
+          return false;
+        }
         const matchesSearch =
-          quiz.title.toLowerCase().includes(searchQuery.toLowerCase()) ||
-          quiz.description?.toLowerCase().includes(searchQuery.toLowerCase());
-
+          !q ||
+          quiz.title.toLowerCase().includes(q) ||
+          Boolean(quiz.description?.toLowerCase().includes(q));
         const matchesCategory =
           !filterCategory || quiz.categoryType === filterCategory;
         const matchesStatus = !filterStatus || quiz.status === filterStatus;
         const matchesMode =
           !filterMode || (quiz.mode || "GOOGLE_FORM") === filterMode;
 
-        return matchesSearch && matchesCategory && matchesStatus && matchesMode;
+        return (
+          matchesSearch && matchesCategory && matchesStatus && matchesMode
+        );
       })
       .sort(
         (a, b) =>
           new Date(b.createdAt ?? 0).getTime() -
           new Date(a.createdAt ?? 0).getTime(),
       );
-  };
+  }, [
+    quizzes,
+    filterGradeId,
+    filterUnitId,
+    filterPendingOnly,
+    searchQuery,
+    filterCategory,
+    filterStatus,
+    filterMode,
+  ]);
 
-  const totalPages = Math.ceil(getFilteredQuizzes().length / itemsPerPage);
-  const paginatedQuizzes = getFilteredQuizzes().slice(
-    (currentPage - 1) * itemsPerPage,
-    currentPage * itemsPerPage,
+  const totalPages = Math.max(
+    1,
+    Math.ceil(filteredQuizzes.length / itemsPerPage),
+  );
+  const safePage = Math.min(currentPage, totalPages);
+  const paginatedQuizzes = filteredQuizzes.slice(
+    (safePage - 1) * itemsPerPage,
+    safePage * itemsPerPage,
   );
 
   return {
@@ -409,7 +529,9 @@ export function useQuizzes() {
     grades,
     units,
     lessons,
+    filterGradeUnits,
     isLoading,
+    isDeleting,
     showForm,
     setShowForm,
     editingQuiz,
@@ -418,10 +540,15 @@ export function useQuizzes() {
     formData,
     setFormData,
     selectedGrade,
-    setSelectedGrade,
     selectedUnit,
-    setSelectedUnit,
-    currentPage,
+    filterGradeId,
+    setFilterGradeId,
+    filterUnitId,
+    setFilterUnitId,
+    filterPendingOnly,
+    setFilterPendingOnly,
+    pendingQuizzesCount,
+    currentPage: safePage,
     setCurrentPage,
     searchQuery,
     setSearchQuery,
@@ -431,8 +558,6 @@ export function useQuizzes() {
     setFilterStatus,
     filterMode,
     setFilterMode,
-    itemsPerPage,
-    fetchData,
     handleGradeChange,
     handleUnitChange,
     resetForm,
@@ -442,7 +567,8 @@ export function useQuizzes() {
     handleShare,
     handleCopyLink,
     handleTogglePublish,
-    getFilteredQuizzes,
+    getGradeCount,
+    filteredQuizzes,
     totalPages,
     paginatedQuizzes,
   };
