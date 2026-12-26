@@ -300,27 +300,47 @@ export function StudentAnswerPreviewModal({
               </div>
 
               {/* Action Buttons (PDF / External Link / Supplementary Link) */}
-              <div className="flex flex-col gap-2">
-                {formData.type === "PDF" &&
-                  (safePdfUrl ? (
-                    <a
-                      href={safePdfUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#EF476F] to-[#FFC43D] text-white px-4 py-2.5 rounded-xl font-bold hover:shadow-lg transition-all"
-                    >
-                      <Download className="w-5 h-5" />
-                      <span>تحميل PDF</span>
-                    </a>
-                  ) : (
-                    <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 text-xs font-bold text-gray-400">
-                      <FileText className="w-4 h-4" />
-                      <span>لم يتم رفع ملف PDF بعد</span>
-                    </div>
-                  ))}
+              {(formData.type === "PDF" ||
+                isExternalType ||
+                Boolean(safeExternalUrl)) && (
+                <div className="flex flex-col gap-2.5">
+                  {formData.type === "PDF" &&
+                    (safePdfUrl ? (
+                      <a
+                        href={safePdfUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#EF476F] to-[#FFC43D] text-white px-4 py-2.5 rounded-xl font-bold hover:shadow-lg transition-all"
+                      >
+                        <Download className="w-5 h-5" />
+                        <span>تحميل PDF</span>
+                      </a>
+                    ) : (
+                      <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 text-xs font-bold text-gray-400">
+                        <FileText className="w-4 h-4" />
+                        <span>لم يتم رفع ملف PDF بعد</span>
+                      </div>
+                    ))}
 
-                {isExternalType &&
-                  (safeExternalUrl ? (
+                  {isExternalType &&
+                    (safeExternalUrl ? (
+                      <a
+                        href={safeExternalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2.5 rounded-xl font-bold hover:shadow-lg transition-all"
+                      >
+                        <ExternalLink className="w-5 h-5" />
+                        <span>فتح الرابط</span>
+                      </a>
+                    ) : (
+                      <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 text-xs font-bold text-gray-400">
+                        <Link2 className="w-4 h-4" />
+                        <span>لم يتم إدخال الرابط الخارجي بعد</span>
+                      </div>
+                    ))}
+
+                  {!isExternalType && safeExternalUrl && (
                     <a
                       href={safeExternalUrl}
                       target="_blank"
@@ -328,27 +348,11 @@ export function StudentAnswerPreviewModal({
                       className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2.5 rounded-xl font-bold hover:shadow-lg transition-all"
                     >
                       <ExternalLink className="w-5 h-5" />
-                      <span>فتح الرابط</span>
+                      <span>رابط خارجي</span>
                     </a>
-                  ) : (
-                    <div className="flex items-center justify-center gap-2 px-4 py-3 rounded-xl border-2 border-dashed border-gray-200 bg-gray-50 text-xs font-bold text-gray-400">
-                      <Link2 className="w-4 h-4" />
-                      <span>لم يتم إدخال الرابط الخارجي بعد</span>
-                    </div>
-                  ))}
-
-                {!isExternalType && safeExternalUrl && (
-                  <a
-                    href={safeExternalUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2.5 rounded-xl font-bold hover:shadow-lg transition-all"
-                  >
-                    <ExternalLink className="w-5 h-5" />
-                    <span>رابط خارجي</span>
-                  </a>
-                )}
-              </div>
+                  )}
+                </div>
+              )}
 
               {/* IMAGE Preview Grid matching /answers */}
               {formData.type === "IMAGE" &&
