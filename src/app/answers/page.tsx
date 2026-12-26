@@ -1,5 +1,6 @@
 "use client";
 
+import { toSafeHref, toSafeYouTubeEmbedUrl } from "@/lib/urlSafety";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -146,12 +147,7 @@ function AnswersContent() {
     }
   };
 
-  const getYouTubeEmbedUrl = (url: string) => {
-    const videoId = url.match(
-      /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&]+)/,
-    )?.[1];
-    return videoId ? `https://www.youtube.com/embed/${videoId}` : url;
-  };
+  const getYouTubeEmbedUrl = (url: string) => toSafeYouTubeEmbedUrl(url);
 
   return (
     <div className="min-h-screen bg-gray-50 pt-24 pb-16">
@@ -283,9 +279,9 @@ function AnswersContent() {
                         )}
 
                         <div className="flex flex-col gap-2 flex-1 justify-center">
-                          {answer.type === "PDF" && (
+                          {answer.type === "PDF" && toSafeHref(answer.url) && (
                             <a
-                              href={answer.url}
+                              href={toSafeHref(answer.url)!}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="inline-flex items-center gap-2 bg-gradient-to-r from-[#EF476F] to-[#FFC43D] text-white px-4 py-2 rounded-xl font-semibold hover:shadow-lg transition-all justify-center"
@@ -310,9 +306,9 @@ function AnswersContent() {
                           {/* Backward compatible: supports both DRIVE (old) and EXTERNAL_LINK (new) types */}
                           {(answer.type === "EXTERNAL_LINK" ||
                             answer.type === "DRIVE") &&
-                            answer.externalUrl && (
+                            toSafeHref(answer.externalUrl) && (
                               <a
-                                href={answer.externalUrl}
+                                href={toSafeHref(answer.externalUrl)!}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2 rounded-xl font-semibold hover:shadow-lg transition-all justify-center"
@@ -335,11 +331,11 @@ function AnswersContent() {
                             )}
 
                           {/* Supplementary external link for other types */}
-                          {answer.externalUrl &&
+                          {toSafeHref(answer.externalUrl) &&
                             answer.type !== "EXTERNAL_LINK" &&
                             answer.type !== "DRIVE" && (
                               <a
-                                href={answer.externalUrl}
+                                href={toSafeHref(answer.externalUrl)!}
                                 target="_blank"
                                 rel="noopener noreferrer"
                                 className="inline-flex items-center gap-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2 rounded-xl font-semibold hover:shadow-lg transition-all justify-center"
@@ -435,16 +431,17 @@ function AnswersContent() {
                           </div>
                         )}
 
-                        {answer.type === "YOUTUBE" && (
-                          <div className="relative h-48 rounded-xl overflow-hidden">
-                            <iframe
-                              src={getYouTubeEmbedUrl(answer.url)}
-                              className="w-full h-full"
-                              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                              allowFullScreen
-                            />
-                          </div>
-                        )}
+                        {answer.type === "YOUTUBE" &&
+                          getYouTubeEmbedUrl(answer.url) && (
+                            <div className="relative h-48 rounded-xl overflow-hidden">
+                              <iframe
+                                src={getYouTubeEmbedUrl(answer.url)!}
+                                className="w-full h-full"
+                                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                allowFullScreen
+                              />
+                            </div>
+                          )}
                       </div>
                     ))}
                 </div>

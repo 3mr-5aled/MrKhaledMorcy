@@ -15,6 +15,7 @@ import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { deleteMediaAsset } from "@/lib/mediaLifecycle";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
+import { isHttpUrl, isSafeMediaPathOrUrl } from "@/lib/urlSafety";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 
@@ -24,10 +25,33 @@ const answerSchema = z.object({
   type: z
     .enum(["PDF", "IMAGE", "YOUTUBE", "DRIVE", "EXTERNAL_LINK"])
     .optional(),
-  url: z.string().optional(),
-  images: z.array(z.string()).optional(),
-  thumbnails: z.array(z.string()).optional(),
-  externalUrl: z.string().optional().nullable(),
+  url: z
+    .string()
+    .refine((val) => !val || isSafeMediaPathOrUrl(val), {
+      message: "رابط الملف غير صالح",
+    })
+    .optional(),
+  images: z
+    .array(
+      z.string().refine((val) => isSafeMediaPathOrUrl(val), {
+        message: "رابط الصورة غير صالح",
+      }),
+    )
+    .optional(),
+  thumbnails: z
+    .array(
+      z.string().refine((val) => isSafeMediaPathOrUrl(val), {
+        message: "رابط الصورة المصغرة غير صالح",
+      }),
+    )
+    .optional(),
+  externalUrl: z
+    .string()
+    .refine((val) => !val || isHttpUrl(val), {
+      message: "الرابط الخارجي يجب أن يبدأ بـ http:// أو https://",
+    })
+    .optional()
+    .nullable(),
   lessonId: z.string().optional().nullable(),
   unitId: z.string().optional().nullable(),
   gradeId: z.string().optional().nullable(),

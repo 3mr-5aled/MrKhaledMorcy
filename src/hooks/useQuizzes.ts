@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import showToast from "@/lib/toast";
+import { isSafeGoogleFormUrl } from "@/lib/urlSafety";
 
 export interface QuizFormData {
   title: string;
@@ -153,10 +154,10 @@ export function useQuizzes() {
       return;
     }
 
-    try {
-      new URL(formData.googleFormUrl);
-    } catch {
-      showToast.error("رابط Google Form غير صالح");
+    if (!isSafeGoogleFormUrl(formData.googleFormUrl)) {
+      showToast.error(
+        "رابط Google Form غير صالح (يجب أن يبدأ بـ https://docs.google.com/forms/...)",
+      );
       return;
     }
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { toSafeHref } from "@/lib/urlSafety";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
@@ -178,7 +179,7 @@ function SessionsContent() {
               </div>
             </div>
 
-            {session.whatsappLink && (
+            {toSafeHref(session.whatsappLink) && (
               <div className="mb-6 rounded-2xl border-2 border-[#25D366]/30 bg-[#25D366]/5 p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-3 text-right">
                   <div className="w-12 h-12 rounded-xl bg-[#25D366] flex items-center justify-center text-white shrink-0 shadow-md">
@@ -196,7 +197,7 @@ function SessionsContent() {
                   </div>
                 </div>
                 <a
-                  href={session.whatsappLink}
+                  href={toSafeHref(session.whatsappLink)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-5 py-2.5 bg-[#25D366] hover:bg-[#20ba56] text-white rounded-xl font-bold flex items-center gap-2 shadow-md transition-all whitespace-nowrap text-sm"
@@ -219,7 +220,7 @@ function SessionsContent() {
               </div>
             )}
 
-            {session.sessionLink ? (
+            {toSafeHref(session.sessionLink) ? (
               <div className="mb-6 rounded-2xl border-2 border-[#1B9AAA]/30 bg-[#1B9AAA]/5 p-5 flex flex-col sm:flex-row items-center justify-between gap-4">
                 <div className="flex items-center gap-3 text-right">
                   <div className="w-12 h-12 rounded-xl bg-gradient-to-br from-[#1B9AAA] to-[#06D6A0] flex items-center justify-center text-white shrink-0 shadow-md">
@@ -237,7 +238,7 @@ function SessionsContent() {
                   </div>
                 </div>
                 <a
-                  href={session.sessionLink}
+                  href={toSafeHref(session.sessionLink)!}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="px-5 py-2.5 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] hover:shadow-lg text-white rounded-xl font-bold flex items-center gap-2 shadow-md transition-all whitespace-nowrap text-sm cursor-pointer"

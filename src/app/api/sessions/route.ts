@@ -4,16 +4,23 @@ import { toUTC } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
 import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import { mapSessionForResponse } from "@/lib/sessions";
+import { isHttpUrl } from "@/lib/urlSafety";
 import { z } from "zod";
 
 const sessionSchema = z.object({
   title: z.string().min(1, "عنوان الحصة مطلوب"),
   slug: z.string().max(20, "الرمز طويل جداً").optional().default(""),
   description: z.string().optional().nullable(),
-  sessionLink: z.string().url("رابط الحصة غير صالح"),
+  sessionLink: z
+    .string()
+    .refine((val) => isHttpUrl(val), "رابط الحصة غير صالح"),
   whatsappLink: z.preprocess(
     (value) => (value === "" ? null : value),
-    z.string().url("رابط مجموعة الواتساب غير صالح").optional().nullable(),
+    z
+      .string()
+      .refine((val) => isHttpUrl(val), "رابط مجموعة الواتساب غير صالح")
+      .optional()
+      .nullable(),
   ),
   sessionDateTime: z.string().datetime("ميعاد الحصة غير صالح"),
   durationMinutes: z.number().int().min(1).max(600).default(120),

@@ -14,7 +14,24 @@ import {
 } from "@/lib/contentPublishing";
 import { formatEgyptDate } from "@/lib/dateUtils";
 import { db } from "@/lib/db";
+import { isHttpUrl, isSafeMediaPathOrUrl } from "@/lib/urlSafety";
 import { z } from "zod";
+
+const safeOptionalMediaUrl = z
+  .string()
+  .optional()
+  .default("")
+  .refine((val) => !val || isSafeMediaPathOrUrl(val), {
+    message: "رابط الملف غير صالح",
+  });
+
+const safeOptionalHttpUrl = z
+  .string()
+  .optional()
+  .nullable()
+  .refine((val) => !val || isHttpUrl(val), {
+    message: "الرابط الخارجي يجب أن يبدأ بـ http:// أو https://",
+  });
 
 const answerSchema = z
   .object({
@@ -23,9 +40,24 @@ const answerSchema = z
     type: z.enum(["PDF", "IMAGE", "YOUTUBE", "DRIVE", "EXTERNAL_LINK"], {
       message: "نوع الإجابة غير صالح",
     }),
-    url: z.string().optional().default(""),
-    images: z.array(z.string()).optional().default([]),
-    externalUrl: z.string().optional().nullable(),
+    url: safeOptionalMediaUrl,
+    images: z
+      .array(
+        z.string().refine((val) => isSafeMediaPathOrUrl(val), {
+          message: "رابط الصورة غير صالح",
+        }),
+      )
+      .optional()
+      .default([]),
+    thumbnails: z
+      .array(
+        z.string().refine((val) => isSafeMediaPathOrUrl(val), {
+          message: "رابط الصورة المصغرة غير صالح",
+        }),
+      )
+      .optional()
+      .default([]),
+    externalUrl: safeOptionalHttpUrl,
     lessonId: z.string().min(1, "الدرس مطلوب").optional().nullable(),
     unitId: z.string().optional().nullable(),
     gradeId: z.string().optional().nullable(),

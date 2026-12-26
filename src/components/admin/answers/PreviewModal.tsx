@@ -1,6 +1,7 @@
 "use client";
 
 import type { PreviewState } from "@/hooks/useAnswers";
+import { toSafeHref } from "@/lib/urlSafety";
 import { X, ExternalLink } from "lucide-react";
 
 interface PreviewModalProps {
@@ -15,6 +16,12 @@ export function PreviewModal({
   getYouTubeEmbedUrl,
 }: PreviewModalProps) {
   if (!state.show) return null;
+
+  const safePdfUrl = state.type === "PDF" ? toSafeHref(state.url) : null;
+  const safeYoutubeUrl =
+    state.type === "YOUTUBE" && state.url
+      ? getYouTubeEmbedUrl(state.url)
+      : "";
 
   return (
     <div
@@ -38,11 +45,11 @@ export function PreviewModal({
 
         {/* Modal Content */}
         <div className="p-6 overflow-y-auto max-h-[calc(90vh-80px)]">
-          {state.type === "PDF" && (
+          {state.type === "PDF" && safePdfUrl && (
             <div className="space-y-4">
               <div className="flex gap-3">
                 <a
-                  href={state.url}
+                  href={safePdfUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="flex-1 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl hover:shadow-lg transition-all font-semibold text-center flex items-center justify-center gap-2"
@@ -52,7 +59,7 @@ export function PreviewModal({
                 </a>
               </div>
               <iframe
-                src={state.url}
+                src={safePdfUrl}
                 className="w-full h-[70vh] border-2 border-gray-200 rounded-xl"
                 title="PDF Preview"
               />
@@ -65,38 +72,42 @@ export function PreviewModal({
                 عدد الصور: {state.images.length}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {state.images.map((imagePath, index) => (
-                  <div
-                    key={index}
-                    className="relative group bg-gray-50 border-2 border-gray-200 rounded-xl overflow-hidden hover:shadow-lg transition-all"
-                  >
-                    <img
-                      src={imagePath}
-                      alt={`صورة ${index + 1}`}
-                      className="w-full h-auto object-contain max-h-96"
-                    />
-                    <div className="absolute top-2 right-2 bg-black/70 text-white px-3 py-1 rounded-lg text-sm font-semibold">
-                      {index + 1} / {state.images.length}
-                    </div>
-                    <a
-                      href={imagePath}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="absolute bottom-2 left-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg flex items-center gap-2"
+                {state.images.map((imagePath, index) => {
+                  const safeImg = toSafeHref(imagePath);
+                  if (!safeImg) return null;
+                  return (
+                    <div
+                      key={index}
+                      className="relative group bg-gray-50 border-2 border-gray-200 rounded-xl overflow-hidden hover:shadow-lg transition-all"
                     >
-                      <ExternalLink className="w-4 h-4" />
-                      فتح
-                    </a>
-                  </div>
-                ))}
+                      <img
+                        src={safeImg}
+                        alt={`صورة ${index + 1}`}
+                        className="w-full h-auto object-contain max-h-96"
+                      />
+                      <div className="absolute top-2 right-2 bg-black/70 text-white px-3 py-1 rounded-lg text-sm font-semibold">
+                        {index + 1} / {state.images.length}
+                      </div>
+                      <a
+                        href={safeImg}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="absolute bottom-2 left-2 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-4 py-2 rounded-lg opacity-0 group-hover:opacity-100 transition-opacity shadow-lg flex items-center gap-2"
+                      >
+                        <ExternalLink className="w-4 h-4" />
+                        فتح
+                      </a>
+                    </div>
+                  );
+                })}
               </div>
             </div>
           )}
 
-          {state.type === "YOUTUBE" && state.url && (
+          {state.type === "YOUTUBE" && safeYoutubeUrl && (
             <div className="space-y-4">
               <iframe
-                src={getYouTubeEmbedUrl(state.url)}
+                src={safeYoutubeUrl}
                 className="w-full h-[60vh] border-2 border-gray-200 rounded-xl"
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen

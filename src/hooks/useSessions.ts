@@ -1,5 +1,6 @@
 import { useEffect, useState, useMemo } from "react";
 import showToast from "@/lib/toast";
+import { isHttpUrl } from "@/lib/urlSafety";
 import * as XLSX from "xlsx";
 
 export interface Grade {
@@ -208,18 +209,16 @@ export function useSessions() {
       return;
     }
 
-    try {
-      new URL(formData.sessionLink);
-    } catch {
-      showToast.error("رابط الحصة غير صالح");
+    if (!isHttpUrl(formData.sessionLink)) {
+      showToast.error("رابط الحصة غير صالح (يجب أن يبدأ بـ https:// أو http://)");
       return;
     }
 
     if (formData.whatsappLink && formData.whatsappLink.trim()) {
-      try {
-        new URL(formData.whatsappLink);
-      } catch {
-        showToast.error("رابط مجموعة الواتساب غير صالح");
+      if (!isHttpUrl(formData.whatsappLink)) {
+        showToast.error(
+          "رابط مجموعة الواتساب غير صالح (يجب أن يبدأ بـ https:// أو http://)",
+        );
         return;
       }
     }

@@ -2,6 +2,7 @@
 
 import QuizPreviewShell from "@/components/admin/quizzes/QuizPreviewShell";
 import { useQuizPreview } from "@/hooks/useQuizPreview";
+import { toSafeHref } from "@/lib/urlSafety";
 import { AlertCircle, ArrowRight, ExternalLink, Loader2 } from "lucide-react";
 import Link from "next/link";
 
@@ -60,9 +61,9 @@ export default function QuizPreviewPageClient({
             للمعاينة.
           </p>
           <div className="flex flex-col sm:flex-row gap-3 pt-2">
-            {quiz.googleFormUrl && (
+            {toSafeHref(quiz.googleFormUrl) && (
               <a
-                href={quiz.googleFormUrl}
+                href={toSafeHref(quiz.googleFormUrl)!}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="flex-1 py-2.5 px-4 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2"

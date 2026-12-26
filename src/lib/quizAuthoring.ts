@@ -2,8 +2,24 @@ import {
   hasMeaningfulRichText,
   sanitizeQuizRichText,
 } from "@/lib/quizRichText";
+import {
+  isHttpUrl,
+  isSafeGoogleFormUrl,
+  isSafeMediaPathOrUrl,
+} from "@/lib/urlSafety";
 import type { QuestionType, QuizOption } from "@/types/quiz";
 import { z } from "zod";
+
+export { isHttpUrl, isSafeGoogleFormUrl };
+
+const safeOptionalImageUrl = z
+  .string()
+  .max(1_000, "رابط الصورة طويل جداً")
+  .refine((val) => !val || isSafeMediaPathOrUrl(val), {
+    message: "رابط الصورة غير صالح",
+  })
+  .optional()
+  .nullable();
 
 export const QUIZ_LIMITS = {
   maxTitleLength: 200,
@@ -32,7 +48,7 @@ export const quizOptionSchema = z.object({
       QUIZ_LIMITS.maxOptionTextLength,
       `نص الاختيار يجب ألا يتجاوز ${QUIZ_LIMITS.maxOptionTextLength} حرف`,
     ),
-  imageUrl: z.string().max(1_000, "رابط الصورة طويل جداً").optional().nullable(),
+  imageUrl: safeOptionalImageUrl,
 });
 
 export const quizQuestionSchema = z.object({
@@ -45,7 +61,7 @@ export const quizQuestionSchema = z.object({
       QUIZ_LIMITS.maxPromptLength,
       `نص السؤال يجب ألا يتجاوز ${QUIZ_LIMITS.maxPromptLength} حرف`,
     ),
-  imageUrl: z.string().max(1_000, "رابط الصورة طويل جداً").optional().nullable(),
+  imageUrl: safeOptionalImageUrl,
   needsImage: z.boolean().optional().default(false),
   imageHint: z.string().max(300, "وصف الصورة طويل جداً").optional().nullable(),
   points: z
@@ -105,11 +121,7 @@ export const quizSectionSchema = z.object({
     )
     .optional()
     .nullable(),
-  passageImage: z
-    .string()
-    .max(1_000, "رابط صورة القطعة طويل جداً")
-    .optional()
-    .nullable(),
+  passageImage: safeOptionalImageUrl,
   needsImage: z.boolean().optional().default(false),
   imageHint: z.string().max(300, "وصف الصورة طويل جداً").optional().nullable(),
   order: z.number().int().min(0).optional().default(0),
@@ -121,15 +133,6 @@ export const quizSectionSchema = z.object({
     )
     .default([]),
 });
-
-export function isHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "http:" || parsed.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 export const createQuizSchema = z
   .object({
@@ -214,12 +217,12 @@ export const createQuizSchema = z
     (data) => {
       if (data.mode === "GOOGLE_FORM") {
         if (!data.googleFormUrl) return false;
-        return isHttpUrl(data.googleFormUrl);
+        return isSafeGoogleFormUrl(data.googleFormUrl);
       }
       return true;
     },
     {
-      message: "يجب إدخال رابط Google Form صالح",
+      message: "يجب إدخال رابط Google Form صالح (https://docs.google.com/forms/...)",
       path: ["googleFormUrl"],
     },
   );

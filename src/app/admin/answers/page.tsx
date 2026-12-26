@@ -2,6 +2,7 @@
 
 import PageHeader from "@/components/admin/PageHeader";
 import { formatEgyptDate, getTimeRemaining } from "@/lib/dateUtils";
+import { openSafeExternalUrl, toSafeHref } from "@/lib/urlSafety";
 import { useAnswers } from "@/hooks/useAnswers";
 import AnswerForm from "@/components/admin/answers/AnswerForm";
 import { PreviewModal } from "@/components/admin/answers/PreviewModal";
@@ -375,10 +376,10 @@ export default function AdminAnswersPage() {
                             <Eye className="w-5 h-5" />
                           </button>
                         )}
-                        {answer.externalUrl && (
+                        {toSafeHref(answer.externalUrl) && (
                           <button
                             onClick={() =>
-                              window.open(answer.externalUrl, "_blank")
+                              openSafeExternalUrl(answer.externalUrl)
                             }
                             className="text-yellow-600 hover:text-yellow-800 p-1"
                             title="فتح الرابط الخارجي"

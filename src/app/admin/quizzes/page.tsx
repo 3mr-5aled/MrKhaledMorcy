@@ -3,6 +3,7 @@
 import PageHeader from "@/components/admin/PageHeader";
 import QuickActionsDropdown from "@/components/admin/QuickActionsDropdown";
 import { getTimeRemaining } from "@/lib/dateUtils";
+import { toSafeHref } from "@/lib/urlSafety";
 import { useQuizzes } from "@/hooks/useQuizzes";
 import QuizForm from "@/components/admin/quizzes/QuizForm";
 import Link from "next/link";
@@ -379,9 +380,10 @@ export default function AdminQuizzesPage() {
                         >
                           <Trash2 className="w-5 h-5" />
                         </button>
-                        {quiz.mode === "GOOGLE_FORM" && quiz.googleFormUrl ? (
+                        {quiz.mode === "GOOGLE_FORM" &&
+                        toSafeHref(quiz.googleFormUrl) ? (
                           <a
-                            href={quiz.googleFormUrl}
+                            href={toSafeHref(quiz.googleFormUrl)!}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-[#FFC43D] hover:text-[#EF476F] transition-colors"

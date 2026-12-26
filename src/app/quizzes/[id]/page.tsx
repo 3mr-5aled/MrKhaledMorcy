@@ -1,6 +1,7 @@
 "use client";
 
 import NativeQuizPlayer from "@/components/quizzes/NativeQuizPlayer";
+import { toSafeGoogleFormEmbedUrl } from "@/lib/urlSafety";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -44,14 +45,8 @@ export default function QuizPage() {
     }
   };
 
-  const getGoogleFormEmbedUrl = (url?: string | null) => {
-    if (!url) return "";
-    // Convert regular Google Forms URL to embed URL
-    if (url.includes("/viewform")) {
-      return url.replace("/viewform", "/viewform?embedded=true");
-    }
-    return url;
-  };
+  const getGoogleFormEmbedUrl = (url?: string | null) =>
+    toSafeGoogleFormEmbedUrl(url);
 
   const toggleFullscreen = async () => {
     try {
@@ -370,15 +365,21 @@ export default function QuizPage() {
             className="relative"
             style={{ height: "calc(100vh - 200px)", minHeight: "600px" }}
           >
-            <iframe
-              src={getGoogleFormEmbedUrl(quiz.googleFormUrl)}
-              className="w-full h-full border-0"
-              frameBorder="0"
-              marginHeight={0}
-              marginWidth={0}
-            >
-              جاري التحميل...
-            </iframe>
+            {getGoogleFormEmbedUrl(quiz.googleFormUrl) ? (
+              <iframe
+                src={getGoogleFormEmbedUrl(quiz.googleFormUrl)!}
+                className="w-full h-full border-0"
+                frameBorder="0"
+                marginHeight={0}
+                marginWidth={0}
+              >
+                جاري التحميل...
+              </iframe>
+            ) : (
+              <div className="flex items-center justify-center h-full text-gray-600 p-8 text-center">
+                رابط نموذج الاختبار غير صالح أو غير متاح حالياً.
+              </div>
+            )}
           </div>
         </div>
 

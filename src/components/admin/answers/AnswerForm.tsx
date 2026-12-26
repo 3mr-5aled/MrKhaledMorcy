@@ -5,6 +5,7 @@ import Image from "next/image";
 import DatePicker from "react-datepicker";
 import "react-datepicker/dist/react-datepicker.css";
 import showToast from "@/lib/toast";
+import { openSafeExternalUrl } from "@/lib/urlSafety";
 import type { Answer, AnswerFormData, Grade, Lesson, Unit } from "@/types/entities";
 
 interface AnswerFormProps {
@@ -457,9 +458,7 @@ export default function AnswerForm({
                         {formData.type === "PDF" && (
                           <button
                             type="button"
-                            onClick={() =>
-                              window.open(formData.url, "_blank")
-                            }
+                            onClick={() => openSafeExternalUrl(formData.url)}
                             className="flex-shrink-0 text-blue-600 hover:text-white hover:bg-blue-600 p-2 rounded-lg hover:shadow-md transition-all duration-200 border border-blue-200 hover:border-blue-600"
                             title="معاينة"
                           >

@@ -1,6 +1,7 @@
 "use client";
 
 import showToast from "@/lib/toast";
+import { toSafeYouTubeEmbedUrl } from "@/lib/urlSafety";
 import type { Answer, AnswerFormData, Grade, Lesson, Unit } from "@/types/entities";
 import { useEffect, useState } from "react";
 
@@ -78,13 +79,7 @@ export function useAnswers() {
   const [filterStatus, setFilterStatus] = useState<string>("");
   const itemsPerPage = 10;
 
-  const getYouTubeEmbedUrl = (url: string) => {
-    if (!url) return "";
-    const videoId = url.match(
-      /(?:youtube\.com\/watch\?v=|youtu\.be\/)([^&]+)/,
-    )?.[1];
-    return videoId ? `https://www.youtube.com/embed/${videoId}` : "";
-  };
+  const getYouTubeEmbedUrl = (url: string) => toSafeYouTubeEmbedUrl(url) ?? "";
 
   useEffect(() => {
     fetchData();

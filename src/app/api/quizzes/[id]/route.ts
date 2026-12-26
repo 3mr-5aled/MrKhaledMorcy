@@ -21,7 +21,7 @@ import {
 } from "@/lib/publicQuizCache";
 import {
   calculateQuizTotalPoints,
-  isHttpUrl,
+  isSafeGoogleFormUrl,
   sanitizeQuizSectionsPayload,
   syncQuizSectionsGraph,
   updateQuizSchema,
@@ -135,9 +135,12 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
         : oldQuiz.googleFormUrl;
     if (
       effectiveMode === "GOOGLE_FORM" &&
-      (!effectiveUrl || !isHttpUrl(effectiveUrl))
+      (!effectiveUrl || !isSafeGoogleFormUrl(effectiveUrl))
     ) {
-      return apiError("يجب إدخال رابط Google Form صالح", 400);
+      return apiError(
+        "يجب إدخال رابط Google Form صالح (https://docs.google.com/forms/...)",
+        400,
+      );
     }
 
     const placement = await resolveCurriculumPlacement(
