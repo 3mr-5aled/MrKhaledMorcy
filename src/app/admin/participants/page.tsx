@@ -1,50 +1,91 @@
 "use client";
 
-import PageHeader from "@/components/admin/PageHeader";
 import ParticipantDetailModal from "@/components/admin/participants/ParticipantDetailModal";
-import { useParticipants } from "@/hooks/useParticipants";
+import { type TrendFilter, useParticipants } from "@/hooks/useParticipants";
 import { formatEgyptDate } from "@/lib/dateUtils";
+import { getNameInitial, getScoreTier } from "@/lib/quizDisplay";
 import {
+  AlertCircle,
+  ChevronLeft,
+  ClipboardList,
+  Clock,
   Loader2,
   Minus,
+  Search,
   TrendingDown,
   TrendingUp,
   UserCheck,
+  X,
 } from "lucide-react";
+
+const TREND_OPTIONS: ReadonlyArray<{ key: TrendFilter; label: string }> = [
+  { key: "ALL", label: "الكل" },
+  { key: "UP", label: "تحسّن" },
+  { key: "STABLE", label: "ثابت" },
+  { key: "DOWN", label: "تراجع" },
+];
 
 export default function AdminParticipantsPage() {
   const {
     participants,
+    allParticipantsCount,
     grades,
     isLoading,
     search,
     setSearch,
     gradeId,
     setGradeId,
+    trendFilter,
+    setTrendFilter,
     selectedParticipantId,
     setSelectedParticipantId,
+    refreshParticipants,
   } = useParticipants();
 
   return (
     <div className="space-y-6">
-      <PageHeader
-        title="متابعة تطور الطلاب"
-        description="سجل درجات وتطور مستوى الطلاب في الاختبارات التفاعلية عبر رقم التليفون"
-      />
+      {/* Brand Header Banner */}
+      <header className="bg-gradient-to-l from-[#1B9AAA]/10 via-white to-[#06D6A0]/10 rounded-3xl border border-gray-100 p-5 flex items-center gap-3.5 shadow-sm">
+        <div className="w-13 h-13 rounded-2xl bg-gradient-to-br from-[#1B9AAA] to-[#06D6A0] text-white flex items-center justify-center shadow-sm flex-shrink-0">
+          <UserCheck className="w-7 h-7" />
+        </div>
+        <div>
+          <h1 className="text-xl sm:text-2xl font-extrabold text-[#1A1A1A]">
+            متابعة الطلاب
+          </h1>
+          <p className="text-xs sm:text-sm font-semibold text-gray-500 mt-0.5">
+            درجات الطلاب وتطور مستواهم في الاختبارات التفاعلية
+          </p>
+        </div>
+      </header>
 
-      {/* Filters */}
-      <div className="bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-100 grid grid-cols-1 md:grid-cols-2 gap-4">
-        <input
-          type="text"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="ابحث باسم الطالب أو رقم التليفون..."
-          className="px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"
-        />
+      {/* Search & Filters Card */}
+      <div className="bg-white rounded-3xl p-4 shadow-sm border border-gray-100 flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="relative flex-1">
+          <Search className="w-4 h-4 text-gray-400 absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder="ابحث باسم الطالب أو رقم التليفون..."
+            className="w-full pr-10 pl-9 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-sm focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none transition-all"
+          />
+          {search && (
+            <button
+              type="button"
+              onClick={() => setSearch("")}
+              aria-label="مسح البحث"
+              className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
+        </div>
+
         <select
           value={gradeId}
           onChange={(e) => setGradeId(e.target.value)}
-          className="px-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"
+          className="px-4 py-2.5 bg-gray-50 border border-gray-200 rounded-2xl text-sm font-semibold text-gray-700 focus:bg-white focus:ring-2 focus:ring-[#1B9AAA] focus:border-transparent outline-none lg:w-56"
         >
           <option value="">كل المراحل الدراسية</option>
           {grades.map((g) => (
@@ -53,83 +94,173 @@ export default function AdminParticipantsPage() {
             </option>
           ))}
         </select>
+
+        {/* Trend Quick Filter Pills */}
+        <div className="flex items-center gap-1 bg-gray-100 p-1 rounded-2xl self-start lg:self-auto">
+          {TREND_OPTIONS.map((opt) => (
+            <button
+              key={opt.key}
+              type="button"
+              onClick={() => setTrendFilter(opt.key)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-extrabold transition-all ${
+                trendFilter === opt.key
+                  ? "bg-white text-[#1B9AAA] shadow-sm"
+                  : "text-gray-500 hover:text-gray-800"
+              }`}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
       </div>
 
-      {/* List */}
-      <div className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden">
+      {/* Students List */}
+      <div className="bg-white rounded-3xl shadow-sm border border-gray-100 overflow-hidden">
         {isLoading ? (
-          <div className="py-16 flex justify-center">
+          <div className="py-16 flex flex-col items-center justify-center gap-3 text-gray-400">
             <Loader2 className="w-8 h-8 animate-spin text-[#1B9AAA]" />
+            <span className="text-xs font-bold">جاري تحميل بيانات الطلاب...</span>
           </div>
         ) : participants.length === 0 ? (
-          <div className="py-16 text-center text-gray-500">
-            <UserCheck className="w-12 h-12 text-gray-300 mx-auto mb-3" />
-            <p>لا يوجد طلاب مسجلون في الاختبارات التفاعلية بعد</p>
+          <div className="py-16 text-center space-y-2 px-4">
+            <div className="w-16 h-16 rounded-2xl bg-gray-100 text-gray-400 flex items-center justify-center mx-auto">
+              <UserCheck className="w-8 h-8" />
+            </div>
+            <p className="font-extrabold text-[#1A1A1A]">
+              {allParticipantsCount > 0
+                ? "لا يوجد طلاب يطابقون هذا التصنيف"
+                : "لا يوجد طلاب مسجلون في الاختبارات التفاعلية بعد"}
+            </p>
+            {trendFilter !== "ALL" && allParticipantsCount > 0 && (
+              <button
+                type="button"
+                onClick={() => setTrendFilter("ALL")}
+                className="text-xs font-bold text-[#1B9AAA] hover:underline"
+              >
+                عرض كل الطلاب
+              </button>
+            )}
           </div>
         ) : (
           <div className="divide-y divide-gray-100">
-            {participants.map((p) => (
-              <div
-                key={p.id}
-                onClick={() => setSelectedParticipantId(p.id)}
-                className="p-4 sm:p-5 hover:bg-gray-50 cursor-pointer flex flex-wrap items-center justify-between gap-4 transition-colors"
-              >
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-gray-900">{p.name}</span>
-                    {p.grade && (
-                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-[#1B9AAA]/10 text-[#1B9AAA]">
-                        {p.grade.name}
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-xs text-gray-500 flex flex-wrap gap-3">
-                    <span dir="ltr">{p.phone}</span>
-                    <span>• {p.quizzesTaken} اختبار</span>
-                    <span>• {p.totalAttempts} محاولة</span>
-                    {p.latestSubmittedAt && (
-                      <span>
-                        • آخر حل: {formatEgyptDate(p.latestSubmittedAt)}
-                      </span>
-                    )}
-                  </div>
-                </div>
+            {participants.map((p) => {
+              const tier = getScoreTier(p.averagePercentage);
+              const pendingCount = p.pendingReviewCount ?? 0;
 
-                <div className="flex items-center gap-4">
-                  <div className="text-left">
-                    <div className="text-lg font-bold text-[#1B9AAA]">
-                      {p.averagePercentage}%
+              return (
+                <div
+                  key={p.id}
+                  onClick={() => setSelectedParticipantId(p.id)}
+                  className="p-4 sm:px-5 sm:py-4 hover:bg-gray-50/80 cursor-pointer flex flex-wrap items-center justify-between gap-4 transition-colors group"
+                >
+                  {/* Student Identity & Meta */}
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <div
+                      className={`w-11 h-11 rounded-2xl flex items-center justify-center font-extrabold text-base flex-shrink-0 ${
+                        p.totalAttempts > 0
+                          ? tier.avatarClass
+                          : "bg-gray-100 text-gray-500"
+                      }`}
+                    >
+                      {getNameInitial(p.name)}
                     </div>
-                    <div className="text-xs text-gray-500">المتوسط</div>
+
+                    <div className="min-w-0 space-y-1">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-extrabold text-[#1A1A1A] group-hover:text-[#1B9AAA] transition-colors">
+                          {p.name}
+                        </span>
+                        {p.grade && (
+                          <span className="px-2.5 py-0.5 rounded-full text-[11px] font-extrabold bg-[#1B9AAA]/10 text-[#1B9AAA]">
+                            {p.grade.name}
+                          </span>
+                        )}
+                        {pendingCount > 0 && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#EF476F]/12 text-[#EF476F]">
+                            <AlertCircle className="w-3 h-3" />
+                            {pendingCount} للتصحيح
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-xs font-semibold text-gray-500 flex flex-wrap items-center gap-3">
+                        <span className="inline-flex items-center gap-1">
+                          <ClipboardList className="w-3.5 h-3.5 text-gray-400" />
+                          {p.quizzesTaken} اختبار ({p.totalAttempts} محاولة)
+                        </span>
+                        {p.latestSubmittedAt && (
+                          <span className="inline-flex items-center gap-1">
+                            <Clock className="w-3.5 h-3.5 text-gray-400" />
+                            آخر حل: {formatEgyptDate(p.latestSubmittedAt, "d MMM • h:mm a")}
+                          </span>
+                        )}
+                      </div>
+                    </div>
                   </div>
 
-                  {p.trend === "UP" ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#06D6A0]/15 text-emerald-800">
-                      <TrendingUp className="w-3.5 h-3.5" />
-                      <span>تحسن</span>
+                  {/* Score Tier, Trend & Direct Actions */}
+                  <div className="flex items-center gap-2.5 sm:gap-3 flex-shrink-0">
+                    {p.totalAttempts > 0 ? (
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`text-base font-extrabold tabular-nums ${tier.scoreClass}`}
+                        >
+                          {p.averagePercentage}%
+                        </span>
+                        <span
+                          className={`hidden sm:inline-block px-2.5 py-1 rounded-xl border text-[11px] font-extrabold ${tier.badgeClass}`}
+                        >
+                          {tier.label}
+                        </span>
+                      </div>
+                    ) : (
+                      <span className="px-2.5 py-1 rounded-xl bg-gray-100 text-gray-500 text-xs font-bold">
+                        بدون محاولات
+                      </span>
+                    )}
+
+                    {p.trend === "UP" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-[#06D6A0]/15 text-emerald-700">
+                        <TrendingUp className="w-3.5 h-3.5" />
+                        <span>تحسّن</span>
+                      </span>
+                    ) : p.trend === "DOWN" ? (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-extrabold bg-[#EF476F]/12 text-[#EF476F]">
+                        <TrendingDown className="w-3.5 h-3.5" />
+                        <span>تراجع</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl text-[11px] font-bold bg-gray-100 text-gray-500">
+                        <Minus className="w-3.5 h-3.5" />
+                        <span>ثابت</span>
+                      </span>
+                    )}
+
+                    {/* Open profile indicator */}
+                    <span
+                      className="p-1.5 rounded-xl text-gray-400 group-hover:text-[#1B9AAA] group-hover:bg-[#1B9AAA]/10 transition-colors"
+                      aria-hidden="true"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
                     </span>
-                  ) : p.trend === "DOWN" ? (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-[#EF476F]/15 text-[#EF476F]">
-                      <TrendingDown className="w-3.5 h-3.5" />
-                      <span>تراجع</span>
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold bg-gray-100 text-gray-600">
-                      <Minus className="w-3.5 h-3.5" />
-                      <span>ثابت</span>
-                    </span>
-                  )}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
 
+      {/* Student Profile Modal (supports deleting individual attempts & full profile) */}
       {selectedParticipantId && (
         <ParticipantDetailModal
           participantId={selectedParticipantId}
           onClose={() => setSelectedParticipantId(null)}
+          onMutated={refreshParticipants}
+          onDeleted={() => {
+            setSelectedParticipantId(null);
+            refreshParticipants();
+          }}
         />
       )}
     </div>

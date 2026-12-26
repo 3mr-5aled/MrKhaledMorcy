@@ -1,6 +1,7 @@
 import { apiSuccess, withAdminGuard } from "@/lib/apiResponse";
 import { db } from "@/lib/db";
 import { normalizeEgyptianPhone } from "@/lib/phoneUtils";
+import { PRIVATE_NO_STORE_HEADERS } from "@/lib/publicQuizCache";
 import type { Prisma } from "@prisma/client";
 
 export const GET = withAdminGuard(
@@ -35,6 +36,7 @@ export const GET = withAdminGuard(
             percentage: true,
             totalScore: true,
             maxScore: true,
+            gradingStatus: true,
             submittedAt: true,
           },
         },
@@ -42,12 +44,22 @@ export const GET = withAdminGuard(
     });
 
     const items = participants.map((p) => {
-      // Best score per unique quiz
+      const pendingReviewCount = p.attempts.filter(
+        (att) => att.gradingStatus === "PENDING_REVIEW",
+      ).length;
+
+      // Best score per unique quiz (prefer graded attempts when computing averages/trend)
+      const gradedAttempts = p.attempts.filter(
+        (att) => att.gradingStatus !== "PENDING_REVIEW",
+      );
+      const sourceForAvg =
+        gradedAttempts.length > 0 ? gradedAttempts : p.attempts;
+
       const bestByQuiz = new Map<
         string,
         { percentage: number; submittedAt: Date }
       >();
-      for (const att of p.attempts) {
+      for (const att of sourceForAvg) {
         const existing = bestByQuiz.get(att.quizId);
         if (!existing || att.percentage > existing.percentage) {
           bestByQuiz.set(att.quizId, {
@@ -57,16 +69,17 @@ export const GET = withAdminGuard(
         }
       }
 
+      const uniqueQuizIds = new Set(p.attempts.map((a) => a.quizId));
       const uniqueQuizEntries = Array.from(bestByQuiz.values()).sort(
         (a, b) => b.submittedAt.getTime() - a.submittedAt.getTime(),
       );
 
-      const quizzesTaken = uniqueQuizEntries.length;
+      const quizzesTaken = uniqueQuizIds.size;
       const averagePercentage =
-        quizzesTaken > 0
+        uniqueQuizEntries.length > 0
           ? Math.round(
               (uniqueQuizEntries.reduce((s, q) => s + q.percentage, 0) /
-                quizzesTaken) *
+                uniqueQuizEntries.length) *
                 10,
             ) / 10
           : 0;
@@ -88,6 +101,7 @@ export const GET = withAdminGuard(
         grade: p.grade,
         quizzesTaken,
         totalAttempts: p.attempts.length,
+        pendingReviewCount,
         averagePercentage,
         latestPercentage: latest ? latest.percentage : null,
         latestSubmittedAt: latest ? latest.submittedAt.toISOString() : null,
@@ -95,7 +109,7 @@ export const GET = withAdminGuard(
       };
     });
 
-    return apiSuccess(items);
+    return apiSuccess(items, 200, PRIVATE_NO_STORE_HEADERS);
   },
   { errorMessage: "حدث خطأ أثناء جلب بيانات الطلاب" },
 );

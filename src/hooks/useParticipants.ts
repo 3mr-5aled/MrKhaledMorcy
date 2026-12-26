@@ -2,7 +2,9 @@
 
 import showToast from "@/lib/toast";
 import type { ParticipantListItem } from "@/types/quiz";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+
+export type TrendFilter = "ALL" | "UP" | "STABLE" | "DOWN";
 
 export function useParticipants() {
   const [participants, setParticipants] = useState<ParticipantListItem[]>([]);
@@ -10,9 +12,15 @@ export function useParticipants() {
   const [isLoading, setIsLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [gradeId, setGradeId] = useState("");
+  const [trendFilter, setTrendFilter] = useState<TrendFilter>("ALL");
   const [selectedParticipantId, setSelectedParticipantId] = useState<
     string | null
   >(null);
+  const [refreshTick, setRefreshTick] = useState(0);
+
+  const refreshParticipants = useCallback(() => {
+    setRefreshTick((t) => t + 1);
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -29,6 +37,7 @@ export function useParticipants() {
 
   useEffect(() => {
     const controller = new AbortController();
+    const delay = refreshTick > 0 ? 0 : 250;
     const timer = setTimeout(() => {
       setIsLoading(true);
       void (async () => {
@@ -56,23 +65,32 @@ export function useParticipants() {
           }
         }
       })();
-    }, 250);
+    }, delay);
 
     return () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [search, gradeId]);
+  }, [search, gradeId, refreshTick]);
+
+  const filteredParticipants = useMemo(() => {
+    if (trendFilter === "ALL") return participants;
+    return participants.filter((p) => p.trend === trendFilter);
+  }, [participants, trendFilter]);
 
   return {
-    participants,
+    participants: filteredParticipants,
+    allParticipantsCount: participants.length,
     grades,
     isLoading,
     search,
     setSearch,
     gradeId,
     setGradeId,
+    trendFilter,
+    setTrendFilter,
     selectedParticipantId,
     setSelectedParticipantId,
+    refreshParticipants,
   };
 }

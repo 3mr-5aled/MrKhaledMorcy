@@ -195,6 +195,7 @@ export interface ParticipantListItem {
   grade: { id: string; name: string } | null;
   quizzesTaken: number;
   totalAttempts: number;
+  pendingReviewCount?: number;
   averagePercentage: number;
   latestPercentage: number | null;
   latestSubmittedAt: string | null;
