@@ -80,7 +80,7 @@ function SortableUnitItem({
         </button>
         <button
           onClick={() => onDelete(unit.id)}
-          className="text-[#EF476F] hover:text-red-650 transition-colors p-1"
+          className="text-[#EF476F] hover:text-red-600 transition-colors p-1"
           title="حذف"
         >
           <Trash2 className="h-5 w-5" />
@@ -130,51 +130,54 @@ export default function AdminUnitsPage() {
       .catch(() => showToast.error("حدث خطأ أثناء جلب المراحل الدراسية"));
   }, []);
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  const handleDragEnd = async (event: DragEndEvent, gradeId: string) => {
     const { active, over } = event;
 
-    if (!over || active.id === over.id) return;
+    if (!over || active.id === over.id || !gradeId) return;
 
-    const filteredUnits = getFilteredUnits();
-    const oldIndex = filteredUnits.findIndex((u) => u.id === active.id);
-    const newIndex = filteredUnits.findIndex((u) => u.id === over.id);
+    const gradeUnits = units
+      .filter((u) => u.gradeId === gradeId)
+      .sort((a, b) => a.order - b.order);
+    const oldIndex = gradeUnits.findIndex((u) => u.id === active.id);
+    const newIndex = gradeUnits.findIndex((u) => u.id === over.id);
 
     if (oldIndex === -1 || newIndex === -1) return;
 
-    const newOrder = arrayMove(filteredUnits, oldIndex, newIndex);
+    const newOrder = arrayMove(gradeUnits, oldIndex, newIndex).map(
+      (unit, index) => ({ ...unit, order: index }),
+    );
 
-    // Optimistically update UI
+    // Optimistically update UI for this grade only
     setUnits((prev) => {
-      const otherUnits = prev.filter(
-        (u) => !filteredUnits.some((fu) => fu.id === u.id),
-      );
+      const otherUnits = prev.filter((u) => u.gradeId !== gradeId);
       return [...otherUnits, ...newOrder];
     });
 
-    // Update server
+    // Update server for this grade's units only
     try {
-      const updates = newOrder.map((unit, index) => ({
-        id: unit.id,
-        order: index,
-      }));
+      const persistOrder = async () => {
+        const responses = await Promise.all(
+          newOrder.map((unit, index) =>
+            fetch(`/api/units/${unit.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ order: index }),
+            }),
+          ),
+        );
+        if (responses.some((res) => !res.ok)) {
+          throw new Error("Failed to update unit order");
+        }
+      };
 
-      const promises = updates.map((update) =>
-        fetch(`/api/units/${update.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ order: update.order }),
-        }),
-      );
-
-      await showToast.promise(Promise.all(promises), {
+      await showToast.promise(persistOrder(), {
         loading: "جاري تحديث الترتيب...",
         success: "تم تحديث الترتيب بنجاح",
         error: "فشل تحديث الترتيب",
       });
 
       fetchUnits();
-    } catch (error) {
-      showToast.error("فشل تحديث الترتيب");
+    } catch {
       fetchUnits(); // Revert on error
     }
   };
@@ -289,7 +292,7 @@ export default function AdminUnitsPage() {
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
+            onDragEnd={(event) => handleDragEnd(event, selectedGradeFilter)}
           >
             <SortableContext
               items={getFilteredUnits().map((u) => u.id)}
@@ -322,7 +325,7 @@ export default function AdminUnitsPage() {
                 <DndContext
                   sensors={sensors}
                   collisionDetection={closestCenter}
-                  onDragEnd={handleDragEnd}
+                  onDragEnd={(event) => handleDragEnd(event, grade.id)}
                 >
                   <SortableContext
                     items={gradeUnits.map((u) => u.id)}

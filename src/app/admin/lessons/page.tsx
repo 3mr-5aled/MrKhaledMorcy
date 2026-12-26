@@ -138,51 +138,54 @@ export default function AdminLessonsPage() {
       .catch(() => showToast.error("حدث خطأ أثناء جلب المراحل والوحدات"));
   }, []);
 
-  const handleDragEnd = async (event: DragEndEvent) => {
+  const handleDragEnd = async (event: DragEndEvent, unitId: string) => {
     const { active, over } = event;
 
-    if (!over || active.id === over.id) return;
+    if (!over || active.id === over.id || !unitId) return;
 
-    const filteredLessons = getFilteredLessons();
-    const oldIndex = filteredLessons.findIndex((l) => l.id === active.id);
-    const newIndex = filteredLessons.findIndex((l) => l.id === over.id);
+    const unitLessons = lessons
+      .filter((l) => l.unitId === unitId)
+      .sort((a, b) => a.order - b.order);
+    const oldIndex = unitLessons.findIndex((l) => l.id === active.id);
+    const newIndex = unitLessons.findIndex((l) => l.id === over.id);
 
     if (oldIndex === -1 || newIndex === -1) return;
 
-    const newOrder = arrayMove(filteredLessons, oldIndex, newIndex);
+    const newOrder = arrayMove(unitLessons, oldIndex, newIndex).map(
+      (lesson, index) => ({ ...lesson, order: index }),
+    );
 
-    // Optimistically update UI
+    // Optimistically update UI for this unit only
     setLessons((prev) => {
-      const otherLessons = prev.filter(
-        (l) => !filteredLessons.some((fl) => fl.id === l.id),
-      );
+      const otherLessons = prev.filter((l) => l.unitId !== unitId);
       return [...otherLessons, ...newOrder];
     });
 
-    // Update server
+    // Update server for this unit's lessons only
     try {
-      const updates = newOrder.map((lesson, index) => ({
-        id: lesson.id,
-        order: index,
-      }));
+      const persistOrder = async () => {
+        const responses = await Promise.all(
+          newOrder.map((lesson, index) =>
+            fetch(`/api/lessons/${lesson.id}`, {
+              method: "PUT",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ order: index }),
+            }),
+          ),
+        );
+        if (responses.some((res) => !res.ok)) {
+          throw new Error("Failed to update lesson order");
+        }
+      };
 
-      const promises = updates.map((update) =>
-        fetch(`/api/lessons/${update.id}`, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ order: update.order }),
-        }),
-      );
-
-      await showToast.promise(Promise.all(promises), {
+      await showToast.promise(persistOrder(), {
         loading: "جاري تحديث الترتيب...",
         success: "تم تحديث الترتيب بنجاح",
         error: "فشل تحديث الترتيب",
       });
 
       fetchLessons();
-    } catch (error) {
-      showToast.error("فشل تحديث الترتيب");
+    } catch {
       fetchLessons(); // Revert on error
     }
   };
@@ -256,16 +259,14 @@ export default function AdminLessonsPage() {
     });
   };
 
-  const groupedLessons = units.map((unit) => ({
-    unit,
-    lessons: lessons
-      .filter((l) => l.unitId === unit.id)
-      .sort((a, b) => {
-        const timeA = a.createdAt ? new Date(a.createdAt).getTime() : 0;
-        const timeB = b.createdAt ? new Date(b.createdAt).getTime() : 0;
-        return timeB - timeA;
-      }),
-  }));
+  const groupedLessons = units
+    .filter((unit) => !selectedGradeFilter || unit.gradeId === selectedGradeFilter)
+    .map((unit) => ({
+      unit,
+      lessons: lessons
+        .filter((l) => l.unitId === unit.id)
+        .sort((a, b) => a.order - b.order),
+    }));
 
   const filteredUnits = formData.gradeId
     ? units.filter((u) => u.gradeId === formData.gradeId)
@@ -368,12 +369,12 @@ export default function AdminLessonsPage() {
       </div>
 
       {/* Lessons List */}
-      {selectedUnitFilter || selectedGradeFilter ? (
+      {selectedUnitFilter ? (
         <div className="rounded-2xl bg-white p-6 shadow-sm border border-gray-100">
           <DndContext
             sensors={sensors}
             collisionDetection={closestCenter}
-            onDragEnd={handleDragEnd}
+            onDragEnd={(event) => handleDragEnd(event, selectedUnitFilter)}
           >
             <SortableContext
               items={getFilteredLessons().map((l) => l.id)}
@@ -397,6 +398,17 @@ export default function AdminLessonsPage() {
         </div>
       ) : (
         <div className="space-y-6">
+          {selectedGradeFilter && (
+            <p className="text-xs font-semibold text-gray-500 px-1">
+              اختر وحدة محددة لتفعيل إعادة ترتيب الدروس بالسحب والإفلات.
+            </p>
+          )}
+          {groupedLessons.filter(({ lessons }) => lessons.length > 0).length ===
+            0 && (
+            <div className="rounded-2xl bg-white p-8 shadow-sm border border-gray-100 text-center text-gray-500 font-medium">
+              لا توجد دروس مطابقة
+            </div>
+          )}
           {groupedLessons
             .filter(({ lessons }) => lessons.length > 0)
             .map(({ unit, lessons: unitLessons }) => (
