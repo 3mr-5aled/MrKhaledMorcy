@@ -110,6 +110,15 @@ describe("Quiz Authoring Module", () => {
       expect(
         validateQuizSectionsSemantics(validAll, { strict: true }).valid,
       ).toBe(true);
+
+      // Strict mode must reject publishing an empty quiz with 0 questions
+      expect(validateQuizSectionsSemantics([], { strict: true }).valid).toBe(
+        false,
+      );
+      expect(
+        validateQuizSectionsSemantics([{ questions: [] }], { strict: true })
+          .valid,
+      ).toBe(false);
     });
 
     it("rejects status-only publish when existing draft questions are empty or incomplete", () => {

@@ -22,6 +22,14 @@ export function PreviewModal({
     state.type === "YOUTUBE" && state.url
       ? getYouTubeEmbedUrl(state.url)
       : "";
+  const previewImages =
+    state.type === "IMAGE"
+      ? state.images.length > 0
+        ? state.images
+        : state.url
+          ? [state.url]
+          : []
+      : [];
 
   return (
     <div
@@ -66,13 +74,13 @@ export function PreviewModal({
             </div>
           )}
 
-          {state.type === "IMAGE" && state.images.length > 0 && (
+          {state.type === "IMAGE" && previewImages.length > 0 && (
             <div className="space-y-4">
               <div className="text-sm font-semibold text-gray-700 bg-gray-100 px-4 py-2 rounded-lg">
-                عدد الصور: {state.images.length}
+                عدد الصور: {previewImages.length}
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                {state.images.map((imagePath, index) => {
+                {previewImages.map((imagePath, index) => {
                   const safeImg = toSafeHref(imagePath);
                   if (!safeImg) return null;
                   return (
@@ -86,7 +94,7 @@ export function PreviewModal({
                         className="w-full h-auto object-contain max-h-96"
                       />
                       <div className="absolute top-2 right-2 bg-black/70 text-white px-3 py-1 rounded-lg text-sm font-semibold">
-                        {index + 1} / {state.images.length}
+                        {index + 1} / {previewImages.length}
                       </div>
                       <a
                         href={safeImg}

@@ -366,6 +366,17 @@ export function validateQuizSectionsSemantics(
 ): { valid: boolean; errors: string[] } {
   const errors: string[] = [];
 
+  if (options.strict) {
+    const totalQuestions = sections.reduce(
+      (sum, sec) => sum + sec.questions.length,
+      0,
+    );
+    if (totalQuestions === 0) {
+      errors.push("يجب إضافة سؤال واحد على الأقل قبل نشر أو جدولة الاختبار.");
+      return { valid: false, errors };
+    }
+  }
+
   for (let sIdx = 0; sIdx < sections.length; sIdx++) {
     const sec = sections[sIdx];
     for (let qIdx = 0; qIdx < sec.questions.length; qIdx++) {

@@ -4,6 +4,7 @@ import { getActivityMessage, getRecentActivities } from "@/lib/activity";
 import { authOptions } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getServerSession } from "next-auth/next";
+import Link from "next/link";
 import { 
   GraduationCap, 
   Layers, 
@@ -84,7 +85,7 @@ export default async function AdminDashboard() {
           icon={<ClipboardList className="w-7 h-7" />}
         />
         <StatsCard
-          title="Sessions"
+          title="الحصص المباشرة"
           value={sessionsCount}
           color="#F59E0B"
           icon={<Video className="w-7 h-7" />}
@@ -101,7 +102,7 @@ export default async function AdminDashboard() {
       <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
         <h2 className="text-xl font-bold text-gray-900 mb-4">إجراءات سريعة</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-          <a
+          <Link
             href="/admin/grades"
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#1B9AAA]/10 to-[#06D6A0]/10 hover:shadow-md transition-all duration-300 group"
           >
@@ -112,9 +113,9 @@ export default async function AdminDashboard() {
               <h3 className="font-bold text-gray-900">إضافة مرحلة دراسية</h3>
               <p className="text-sm text-gray-600">إعدادي - ثانوي - جامعي</p>
             </div>
-          </a>
+          </Link>
 
-          <a
+          <Link
             href="/admin/units"
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#06D6A0]/10 to-[#FFC43D]/10 hover:shadow-md transition-all duration-300 group"
           >
@@ -125,9 +126,9 @@ export default async function AdminDashboard() {
               <h3 className="font-bold text-gray-900">إضافة وحدة</h3>
               <p className="text-sm text-gray-600">وحدة جديدة للمنهج</p>
             </div>
-          </a>
+          </Link>
 
-          <a
+          <Link
             href="/admin/answers"
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#FFC43D]/10 to-[#EF476F]/10 hover:shadow-md transition-all duration-300 group"
           >
@@ -138,9 +139,9 @@ export default async function AdminDashboard() {
               <h3 className="font-bold text-gray-900">رفع إجابات</h3>
               <p className="text-sm text-gray-600">PDF، صور، أو فيديو</p>
             </div>
-          </a>
+          </Link>
 
-          <a
+          <Link
             href="/admin/files"
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#3B82F6]/10 to-[#2563EB]/10 hover:shadow-md transition-all duration-300 group"
           >
@@ -151,9 +152,9 @@ export default async function AdminDashboard() {
               <h3 className="font-bold text-gray-900">إدارة الملفات</h3>
               <p className="text-sm text-gray-600">تتبع وحذف الملفات</p>
             </div>
-          </a>
+          </Link>
 
-          <a
+          <Link
             href="/admin/quizzes"
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#9B59B6]/10 to-[#8E44AD]/10 hover:shadow-md transition-all duration-300 group"
           >
@@ -162,11 +163,11 @@ export default async function AdminDashboard() {
             </div>
             <div>
               <h3 className="font-bold text-gray-900">إضافة اختبار</h3>
-              <p className="text-sm text-gray-600">Google Forms اختبار</p>
+              <p className="text-sm text-gray-600">اختبارات تفاعلية أو Google Forms</p>
             </div>
-          </a>
+          </Link>
 
-          <a
+          <Link
             href="/admin/sessions"
             className="flex items-center gap-4 p-4 rounded-xl bg-gradient-to-r from-[#FFC43D]/10 to-[#F59E0B]/10 hover:shadow-md transition-all duration-300 group"
           >
@@ -177,7 +178,7 @@ export default async function AdminDashboard() {
               <h3 className="font-bold text-gray-900">إضافة حصة مباشرة</h3>
               <p className="text-sm text-gray-600">Zoom أو رابط بث مباشر</p>
             </div>
-          </a>
+          </Link>
         </div>
       </div>
 
@@ -190,7 +191,7 @@ export default async function AdminDashboard() {
           </p>
         ) : (
           <div className="space-y-3">
-            {recentActivities.map((activity: any) => (
+            {recentActivities.map((activity) => (
               <div
                 key={activity.id}
                 className="flex items-start gap-4 p-4 rounded-xl bg-gray-50 hover:bg-gray-100 transition-colors"

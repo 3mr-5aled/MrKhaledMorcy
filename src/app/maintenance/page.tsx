@@ -65,7 +65,7 @@ export default function MaintenancePage() {
             هل تحتاج مساعدة عاجلة؟
           </h3>
           <p className="text-foreground/70 mb-4">
-            يمكنك التواصل معنا عبر واتساب أو البريد الإلكتروني
+            يمكنك التواصل معنا عبر واتساب أو تليجرام
           </p>
           <div className="flex flex-col sm:flex-row gap-3 justify-center">
             <a
@@ -80,11 +80,13 @@ export default function MaintenancePage() {
               واتساب
             </a>
             <a
-              href="mailto:contact@example.com"
+              href="https://t.me/Khaled_Morcy"
+              target="_blank"
+              rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-2 px-6 py-3 bg-primary text-white rounded-lg font-semibold hover:bg-primary/90 transition-all shadow hover:shadow-lg"
             >
               <Mail className="w-5 h-5" />
-              البريد الإلكتروني
+              تليجرام
             </a>
           </div>
         </div>

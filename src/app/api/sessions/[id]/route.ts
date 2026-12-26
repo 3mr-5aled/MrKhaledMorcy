@@ -91,30 +91,43 @@ export const PUT = withAdminGuard<{ params: Promise<{ id: string }> }>(
       }
     }
 
-    const liveSession = await db.liveSession.update({
-      where: { id },
-      data: {
-        ...validatedData,
-        ...(validatedData.slug !== undefined && {
-          slug: validatedData.slug.trim().toUpperCase(),
-        }),
-        ...(validatedData.description !== undefined && {
-          description: validatedData.description || null,
-        }),
-        ...(validatedData.sessionDateTime !== undefined && {
-          sessionDateTime:
-            toUTC(validatedData.sessionDateTime) || oldSession.sessionDateTime,
-        }),
-      },
-      include: {
-        grade: true,
-        _count: {
-          select: {
-            codes: true,
-            attendance: true,
+    const gradeChanged =
+      validatedData.gradeId !== undefined &&
+      validatedData.gradeId !== oldSession.gradeId;
+
+    const liveSession = await db.$transaction(async (tx) => {
+      if (gradeChanged && validatedData.gradeId) {
+        await tx.sessionCode.updateMany({
+          where: { sessionId: id },
+          data: { gradeId: validatedData.gradeId },
+        });
+      }
+
+      return tx.liveSession.update({
+        where: { id },
+        data: {
+          ...validatedData,
+          ...(validatedData.slug !== undefined && {
+            slug: validatedData.slug.trim().toUpperCase(),
+          }),
+          ...(validatedData.description !== undefined && {
+            description: validatedData.description || null,
+          }),
+          ...(validatedData.sessionDateTime !== undefined && {
+            sessionDateTime:
+              toUTC(validatedData.sessionDateTime) || oldSession.sessionDateTime,
+          }),
+        },
+        include: {
+          grade: true,
+          _count: {
+            select: {
+              codes: true,
+              attendance: true,
+            },
           },
         },
-      },
+      });
     });
 
     await logActivity({

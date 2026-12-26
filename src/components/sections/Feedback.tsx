@@ -2,14 +2,23 @@
 
 import testimonialsData from "@/data/testimonials.json";
 import { getYearsOfExperience } from "@/lib/dateUtils";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function Feedback() {
   const yearsOfExperience = getYearsOfExperience();
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isAutoPlaying, setIsAutoPlaying] = useState(true);
+  const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const testimonials = testimonialsData.testimonials;
+
+  useEffect(() => {
+    return () => {
+      if (resumeTimerRef.current) {
+        clearTimeout(resumeTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!isAutoPlaying) return;
@@ -21,24 +30,31 @@ export default function Feedback() {
     return () => clearInterval(interval);
   }, [isAutoPlaying, testimonials.length]);
 
+  const scheduleAutoPlayResume = () => {
+    setIsAutoPlaying(false);
+    if (resumeTimerRef.current) {
+      clearTimeout(resumeTimerRef.current);
+    }
+    resumeTimerRef.current = setTimeout(() => {
+      setIsAutoPlaying(true);
+    }, 10000);
+  };
+
   const goToSlide = (index: number) => {
     setCurrentIndex(index);
-    setIsAutoPlaying(false);
-    setTimeout(() => setIsAutoPlaying(true), 10000);
+    scheduleAutoPlayResume();
   };
 
   const nextSlide = () => {
     setCurrentIndex((prev) => (prev + 1) % testimonials.length);
-    setIsAutoPlaying(false);
-    setTimeout(() => setIsAutoPlaying(true), 10000);
+    scheduleAutoPlayResume();
   };
 
   const prevSlide = () => {
     setCurrentIndex(
       (prev) => (prev - 1 + testimonials.length) % testimonials.length,
     );
-    setIsAutoPlaying(false);
-    setTimeout(() => setIsAutoPlaying(true), 10000);
+    scheduleAutoPlayResume();
   };
 
   return (

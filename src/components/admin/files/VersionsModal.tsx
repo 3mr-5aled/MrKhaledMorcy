@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { toast } from "react-hot-toast";
 import { FileRecord } from "@/hooks/useFiles";
 import { X } from "lucide-react";
@@ -16,9 +16,13 @@ export default function VersionsModal({
   fetchFiles,
   formatDate,
 }: VersionsModalProps) {
+  const [restoringVersion, setRestoringVersion] = useState<number | null>(null);
+
   if (!selectedFileForVersions) return null;
 
   const handleRestore = async (versionNumber: number) => {
+    if (restoringVersion !== null) return;
+    setRestoringVersion(versionNumber);
     try {
       const res = await fetch(
         `/api/files/${selectedFileForVersions.id}/versions`,
@@ -32,8 +36,10 @@ export default function VersionsModal({
       toast.success("تم استعادة الإصدار بنجاح");
       onClose();
       fetchFiles();
-    } catch (error) {
+    } catch {
       toast.error("فشل استعادة الإصدار");
+    } finally {
+      setRestoringVersion(null);
     }
   };
 
@@ -46,7 +52,8 @@ export default function VersionsModal({
           </h2>
           <button
             onClick={onClose}
-            className="w-10 h-10 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors"
+            disabled={restoringVersion !== null}
+            className="w-10 h-10 rounded-full hover:bg-gray-100 flex items-center justify-center text-gray-500 transition-colors disabled:opacity-50"
           >
             <X className="w-6 h-6" />
           </button>
@@ -62,7 +69,9 @@ export default function VersionsModal({
         </div>
         <div className="space-y-3">
           {selectedFileForVersions.versions.length === 0 ? (
-            <p className="text-center py-6 text-gray-500">لا توجد إصدارات سابقة للملف</p>
+            <p className="text-center py-6 text-gray-500">
+              لا توجد إصدارات سابقة للملف
+            </p>
           ) : (
             selectedFileForVersions.versions.map((version) => (
               <div
@@ -80,9 +89,12 @@ export default function VersionsModal({
                   </div>
                   <button
                     onClick={() => handleRestore(version.versionNumber)}
-                    className="rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] px-4 py-2 text-sm text-white hover:shadow-lg font-semibold transition-all hover:scale-[1.02] active:scale-[0.98]"
+                    disabled={restoringVersion !== null}
+                    className="rounded-xl bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] px-4 py-2 text-sm text-white hover:shadow-lg font-semibold transition-all hover:scale-[1.02] active:scale-[0.98] disabled:opacity-50 disabled:cursor-not-allowed"
                   >
-                    استعادة
+                    {restoringVersion === version.versionNumber
+                      ? "جاري الاستعادة..."
+                      : "استعادة"}
                   </button>
                 </div>
               </div>

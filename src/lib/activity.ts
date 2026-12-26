@@ -71,8 +71,8 @@ export async function getRecentActivities(limit: number = 10) {
 }
 
 export function getActivityMessage(
-  action: ActivityAction,
-  entityType: EntityType,
+  action: ActivityAction | string,
+  entityType: EntityType | string,
   entityName: string,
 ): string {
   const entityTypeArabic: Record<EntityType, string> = {
@@ -96,5 +96,8 @@ export function getActivityMessage(
     RESCHEDULE: "أعاد جدولة",
   };
 
-  return `${actionArabic[action]} ${entityTypeArabic[entityType]} "${entityName}"`;
+  const actionLabel = actionArabic[action as ActivityAction] ?? action;
+  const entityLabel = entityTypeArabic[entityType as EntityType] ?? entityType;
+
+  return `${actionLabel} ${entityLabel} "${entityName}"`;
 }

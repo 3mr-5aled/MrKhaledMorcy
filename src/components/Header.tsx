@@ -111,9 +111,7 @@ export default function Header() {
               priority
               suppressHydrationWarning
             />
-            <span
-              className={`font-bold text-lg hidden sm:block ${isScrolled ? "text-gray-900" : "text-gray-900"}`}
-            >
+            <span className="font-bold text-lg hidden sm:block text-gray-900">
               مستر خالد مرسي
             </span>
           </Link>
@@ -128,9 +126,7 @@ export default function Header() {
             >
               <button
                 onClick={() => setIsDropdownOpen(!isDropdownOpen)}
-                className={`px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 hover:bg-[#1B9AAA]/10 hover:text-[#1B9AAA] flex items-center gap-1 ${
-                  isScrolled ? "text-gray-700" : "text-gray-700"
-                }`}
+                className="px-4 py-2 rounded-full text-sm font-medium transition-all duration-300 hover:bg-[#1B9AAA]/10 hover:text-[#1B9AAA] flex items-center gap-1 text-gray-700"
               >
                 <span>الرئيسية</span>
                 <svg
@@ -153,14 +149,14 @@ export default function Header() {
                     الرئيسية (البداية)
                   </Link>
                   {homeDropdownLinks.map((link) => (
-                    <a
+                    <Link
                       key={link.href}
                       href={link.href}
                       onClick={() => setIsDropdownOpen(false)}
                       className="block px-4 py-2 text-sm text-gray-700 hover:bg-[#1B9AAA]/10 hover:text-[#1B9AAA] rounded-xl transition-all"
                     >
                       {link.label}
-                    </a>
+                    </Link>
                   ))}
                 </div>
               )}
@@ -306,7 +302,7 @@ export default function Header() {
                       الرئيسية (البداية)
                     </Link>
                     {homeDropdownLinks.map((link) => (
-                      <a
+                      <Link
                         key={link.href}
                         href={link.href}
                         onClick={() => {
@@ -316,7 +312,7 @@ export default function Header() {
                         className="px-4 py-2 rounded-xl text-gray-600 hover:bg-[#1B9AAA]/10 hover:text-[#1B9AAA] transition-colors"
                       >
                         {link.label}
-                      </a>
+                      </Link>
                     ))}
                   </div>
                 )}

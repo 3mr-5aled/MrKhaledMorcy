@@ -2,6 +2,7 @@
 
 import PageHeader from "@/components/admin/PageHeader";
 import { formatEgyptDate, getTimeRemaining } from "@/lib/dateUtils";
+import showToast from "@/lib/toast";
 import { openSafeExternalUrl, toSafeHref } from "@/lib/urlSafety";
 import { useAnswers } from "@/hooks/useAnswers";
 import AnswerForm from "@/components/admin/answers/AnswerForm";
@@ -265,7 +266,7 @@ export default function AdminAnswersPage() {
                   </td>
                 </tr>
               ) : (
-                s.getPaginatedAnswers().map((answer: any) => (
+                s.getPaginatedAnswers().map((answer) => (
                   <tr key={answer.id} className="hover:bg-gray-50">
                     <td className="px-6 py-4 text-gray-900 font-semibold">
                       {answer.title}
@@ -285,9 +286,9 @@ export default function AdminAnswersPage() {
                       >
                         {answer.type === "DRIVE" ? "LINK" : answer.type}
                         {answer.type === "IMAGE" &&
-                          answer.images?.length > 0 && (
+                          (answer.images?.length ?? 0) > 0 && (
                             <span className="mr-1">
-                              ({answer.images.length})
+                              ({answer.images?.length})
                             </span>
                           )}
                       </span>
@@ -396,7 +397,7 @@ export default function AdminAnswersPage() {
                               answer.unit?.slug || answer.lesson?.unit?.slug;
 
                             if (!gradeSlug || !unitSlug) {
-                              alert(
+                              showToast.error(
                                 "لا يمكن مشاركة هذه الإجابة - معلومات المرحلة أو الوحدة مفقودة",
                               );
                               return;
@@ -412,15 +413,15 @@ export default function AdminAnswersPage() {
                                   title: answer.title,
                                   url: url,
                                 });
-                              } catch (err) {
-                                console.log("Share cancelled");
+                              } catch {
+                                // Share cancelled by user
                               }
                             } else {
                               try {
                                 await navigator.clipboard.writeText(url);
-                                alert("تم نسخ الرابط!");
-                              } catch (err) {
-                                console.error("Failed to copy:", err);
+                                showToast.success("تم نسخ الرابط بنجاح");
+                              } catch {
+                                showToast.error("فشل نسخ الرابط");
                               }
                             }
                           }}

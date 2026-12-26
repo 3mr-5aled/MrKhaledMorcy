@@ -13,10 +13,11 @@ const getBaseUrl = () => {
   return "http://localhost:3000";
 };
 
+const baseUrl = getBaseUrl();
 const yearsOfExperience = getYearsOfExperience();
 
 export const metadata: Metadata = {
-  metadataBase: new URL(getBaseUrl()),
+  metadataBase: new URL(baseUrl),
   title: "مستر خالد مرسي | مدرس لغة إنجليزية معتمد من Cambridge",
   description: `مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة ${yearsOfExperience} سنة في تدريس اللغة الإنجليزية. حصص لايف، مسجلة، واوفلاين.`,
   keywords: [
@@ -38,10 +39,10 @@ export const metadata: Metadata = {
     description: `مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة ${yearsOfExperience} سنة في تدريس اللغة الإنجليزية.`,
     locale: "ar_EG",
     type: "website",
-    url: process.env.NEXTAUTH_URL || "http://localhost:3000",
+    url: baseUrl,
     images: [
       {
-        url: `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/images/og-banner.jpg`,
+        url: "/images/og-banner.jpg",
         width: 1200,
         height: 630,
         alt: "مستر خالد مرسي - مدرس لغة إنجليزية معتمد من Cambridge",
@@ -52,9 +53,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "مستر خالد مرسي | مدرس لغة إنجليزية معتمد من Cambridge",
     description: `مستر خالد مرسي - مدرس معتمد من جامعة Cambridge البريطانية بخبرة ${yearsOfExperience} سنة في تدريس اللغة الإنجليزية.`,
-    images: [
-      `${process.env.NEXTAUTH_URL || "http://localhost:3000"}/images/og-banner.jpg`,
-    ],
+    images: ["/images/og-banner.jpg"],
   },
 };
 

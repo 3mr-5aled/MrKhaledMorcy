@@ -72,7 +72,7 @@ export default function AdminGradesPage() {
       showToast.success(editingGrade ? "تم تحديث المرحلة" : "تم إضافة المرحلة");
       closeForm();
       fetchGrades();
-    } catch (error) {
+    } catch {
       showToast.error("حدث خطأ");
     }
   };
@@ -192,7 +192,7 @@ export default function AdminGradesPage() {
                     onChange={(e) =>
                       setFormData({
                         ...formData,
-                        order: parseInt(e.target.value),
+                        order: parseInt(e.target.value, 10) || 0,
                       })
                     }
                     className="w-full px-4 py-2 border border-gray-300 rounded-xl focus:ring-2 focus:ring-[#1B9AAA] outline-none"

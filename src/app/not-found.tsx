@@ -44,11 +44,11 @@ export default function NotFound() {
           </Link>
 
           <Link
-            href="/lessons"
+            href="/quizzes"
             className="inline-flex items-center gap-2 px-8 py-4 bg-accent text-white rounded-xl font-semibold hover:bg-accent/90 transition-all shadow-lg hover:shadow-xl hover:scale-105 w-full sm:w-auto"
           >
             <BookOpen className="w-5 h-5" />
-            تصفح الدروس
+            تصفح الاختبارات
           </Link>
         </div>
 
@@ -69,16 +69,16 @@ export default function NotFound() {
               الإجابات
             </Link>
             <Link
-              href="/pronunciation"
+              href="/sessions"
               className="text-primary hover:text-primary/80 transition-colors font-medium"
             >
-              النطق
+              الحصص المباشرة
             </Link>
             <Link
-              href="/gatekeeper"
+              href="/quizzes/results"
               className="text-primary hover:text-primary/80 transition-colors font-medium"
             >
-              تسجيل الدخول
+              نتائج الاختبارات
             </Link>
           </div>
         </div>

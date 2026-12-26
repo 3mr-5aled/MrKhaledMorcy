@@ -46,21 +46,13 @@ export default function BestStudents() {
         const gradesResponse = await fetch("/api/grades");
         if (gradesResponse.ok) {
           const gradesData = await gradesResponse.json();
-          console.log("[BestStudents] Fetched grades:", gradesData);
-          // Sort grades by order
-          const sortedGrades = gradesData.sort(
+          const sortedGrades = (Array.isArray(gradesData) ? gradesData : []).sort(
             (a: Grade, b: Grade) => a.order - b.order,
           );
           setGrades(sortedGrades);
-          // Set first grade as default
           if (sortedGrades.length > 0) {
             setSelectedGradeId(sortedGrades[0].id);
           }
-        } else {
-          console.error(
-            "[BestStudents] Failed to fetch grades:",
-            gradesResponse.status,
-          );
         }
       } catch (error) {
         console.error("[BestStudents] Error fetching data:", error);
@@ -79,20 +71,11 @@ export default function BestStudents() {
       setStudentsLoading(true);
       try {
         const url = `/api/students?visibleOnly=true&gradeId=${selectedGradeId}`;
-        console.log("[BestStudents] Fetching students from:", url);
         const response = await fetch(url);
         if (response.ok) {
           const data = await response.json();
-          console.log(
-            `[BestStudents] Fetched ${data.length} students for grade ${selectedGradeId}`,
-          );
-          setStudents(data);
-          setCurrentPage(1); // Reset to first page when grade changes
-        } else {
-          console.error(
-            "[BestStudents] Failed to fetch students:",
-            response.status,
-          );
+          setStudents(Array.isArray(data) ? data : []);
+          setCurrentPage(1);
         }
       } catch (error) {
         console.error("[BestStudents] Error fetching students:", error);
@@ -239,6 +222,7 @@ export default function BestStudents() {
                                 src={student.image}
                                 alt={student.name}
                                 fill
+                                sizes="80px"
                                 className="object-cover group-hover:scale-110 transition-transform duration-300"
                               />
                             ) : (

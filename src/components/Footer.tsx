@@ -37,28 +37,28 @@ export default function Footer() {
             <h4 className="font-bold text-lg mb-4">روابط سريعة</h4>
             <ul className="space-y-2">
               <li>
-                <a
-                  href="#about"
+                <Link
+                  href="/#about"
                   className="text-gray-400 hover:text-[#06D6A0] transition-colors"
                 >
                   من أنا
-                </a>
+                </Link>
               </li>
               <li>
-                <a
-                  href="#services"
+                <Link
+                  href="/#services"
                   className="text-gray-400 hover:text-[#06D6A0] transition-colors"
                 >
                   الخدمات
-                </a>
+                </Link>
               </li>
               <li>
-                <a
-                  href="#schedule"
+                <Link
+                  href="/#schedule"
                   className="text-gray-400 hover:text-[#06D6A0] transition-colors"
                 >
                   المواعيد
-                </a>
+                </Link>
               </li>
               <li>
                 <Link

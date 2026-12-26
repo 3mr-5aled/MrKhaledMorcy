@@ -6,6 +6,7 @@
 export type Grade = {
   id: string;
   name: string;
+  slug?: string;
   stage: string;
   color: string;
   order: number;
@@ -15,9 +16,10 @@ export type Grade = {
 export type Unit = {
   id: string;
   name: string;
+  slug?: string;
   gradeId: string;
   order: number;
-  grade?: Pick<Grade, "id" | "name">;
+  grade?: Pick<Grade, "id" | "name" | "slug">;
   _count?: { lessons: number };
 };
 
@@ -26,7 +28,9 @@ export type Lesson = {
   name: string;
   unitId: string;
   order: number;
-  unit?: Pick<Unit, "id" | "name" | "gradeId"> & { grade?: Pick<Grade, "id" | "name"> };
+  unit?: Pick<Unit, "id" | "name" | "gradeId" | "slug"> & {
+    grade?: Pick<Grade, "id" | "name" | "slug">;
+  };
   _count?: { answers: number };
   createdAt?: string;
   updatedAt?: string;
@@ -58,8 +62,8 @@ export type Answer = {
   createdAt: string;
   updatedAt: string;
   lesson?: Lesson | null;
-  unit?: Pick<Unit, "id" | "name"> | null;
-  grade?: Pick<Grade, "id" | "name"> | null;
+  unit?: Pick<Unit, "id" | "name" | "slug"> | null;
+  grade?: Pick<Grade, "id" | "name" | "slug"> | null;
 };
 
 export type AnswerFormData = {

@@ -1,5 +1,5 @@
 import React from "react";
-import { Grade } from "@/hooks/useStudents";
+import { Grade, Student } from "@/hooks/useStudents";
 import { X } from "lucide-react";
 
 interface StudentFormProps {
@@ -22,7 +22,7 @@ interface StudentFormProps {
     isVisible: boolean;
   }>>;
   gradesByStage: Record<string, Grade[]>;
-  editingStudent: any;
+  editingStudent: Student | null;
   onSubmit: (e: React.FormEvent) => void;
   onClose: () => void;
   imagePreview: string;
@@ -133,7 +133,12 @@ export default function StudentForm({
               </label>
               <input
                 type="number"
-                value={formData.studentGrade || ""}
+                value={
+                  formData.studentGrade === undefined ||
+                  Number.isNaN(formData.studentGrade)
+                    ? ""
+                    : formData.studentGrade
+                }
                 onChange={(e) =>
                   setFormData((prev) => ({
                     ...prev,
@@ -178,10 +183,10 @@ export default function StudentForm({
                   name="position"
                   value="FIRST"
                   checked={formData.position === "FIRST"}
-                  onChange={(e) =>
+                  onChange={() =>
                     setFormData((prev) => ({
                       ...prev,
-                      position: e.target.value as any,
+                      position: "FIRST",
                     }))
                   }
                   className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
@@ -194,10 +199,10 @@ export default function StudentForm({
                   name="position"
                   value="SECOND"
                   checked={formData.position === "SECOND"}
-                  onChange={(e) =>
+                  onChange={() =>
                     setFormData((prev) => ({
                       ...prev,
-                      position: e.target.value as any,
+                      position: "SECOND",
                     }))
                   }
                   className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
@@ -210,10 +215,10 @@ export default function StudentForm({
                   name="position"
                   value="THIRD"
                   checked={formData.position === "THIRD"}
-                  onChange={(e) =>
+                  onChange={() =>
                     setFormData((prev) => ({
                       ...prev,
-                      position: e.target.value as any,
+                      position: "THIRD",
                     }))
                   }
                   className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
@@ -226,10 +231,10 @@ export default function StudentForm({
                   name="position"
                   value="NONE"
                   checked={formData.position === "NONE"}
-                  onChange={(e) =>
+                  onChange={() =>
                     setFormData((prev) => ({
                       ...prev,
-                      position: e.target.value as any,
+                      position: "NONE",
                     }))
                   }
                   className="h-4 w-4 text-[#1B9AAA] focus:ring-[#1B9AAA]"
