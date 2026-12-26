@@ -66,11 +66,11 @@ export function GradeFormModal({
       aria-label={isEditing ? "تعديل المرحلة الدراسية" : "إضافة مرحلة دراسية جديدة"}
     >
       <div
-        className="w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl bg-white shadow-2xl border border-gray-100"
+        className="w-full max-w-xl max-h-[90vh] overflow-hidden flex flex-col rounded-3xl bg-white shadow-2xl border border-gray-100"
         onClick={(e) => e.stopPropagation()}
       >
         {/* Brand Header */}
-        <div className="sticky top-0 z-10 flex items-center justify-between gap-3 px-6 py-4 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white">
+        <div className="flex-shrink-0 flex items-center justify-between gap-3 px-6 py-4 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white">
           <div className="flex items-center gap-3">
             <span className="w-10 h-10 rounded-2xl bg-white/15 border border-white/25 flex items-center justify-center">
               <GraduationCap className="w-5 h-5" />
@@ -95,7 +95,8 @@ export function GradeFormModal({
           </button>
         </div>
 
-        <form onSubmit={onSubmit} className="p-6 space-y-6">
+        <form onSubmit={onSubmit} className="flex flex-col flex-1 min-h-0">
+          <div className="flex-1 min-h-0 overflow-y-auto modal-scroll p-6 space-y-5">
           {/* Grade Name */}
           <div>
             <label
@@ -269,8 +270,10 @@ export function GradeFormModal({
             />
           </div>
 
+          </div>
+
           {/* Footer Actions */}
-          <div className="pt-4 border-t border-gray-100 flex items-center gap-3">
+          <div className="flex-shrink-0 px-6 py-4 border-t border-gray-100 bg-white flex items-center gap-3">
             <button
               type="submit"
               className="flex-1 bg-gradient-to-r from-[#1B9AAA] to-[#06D6A0] text-white px-6 py-3 rounded-xl font-bold hover:shadow-lg transition-all inline-flex items-center justify-center gap-2"

@@ -293,7 +293,7 @@ export default function ParticipantDetailModal({
           </div>
 
           {/* Attempts Body */}
-          <div className="p-5 overflow-y-auto space-y-3 flex-1 bg-gray-50/40">
+          <div className="p-5 overflow-y-auto modal-scroll space-y-3 flex-1 min-h-0 bg-gray-50/40">
             {isLoading || !data ? (
               <div className="py-12 flex justify-center">
                 <Loader2 className="w-8 h-8 animate-spin text-[#1B9AAA]" />

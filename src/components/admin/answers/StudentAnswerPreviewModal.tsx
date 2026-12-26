@@ -252,7 +252,7 @@ export function StudentAnswerPreviewModal({
         </div>
 
         {/* Simulated Student /answers Page Surface */}
-        <div className="p-5 sm:p-6 overflow-y-auto bg-gray-50 space-y-5 flex-1">
+        <div className="p-5 sm:p-6 overflow-y-auto modal-scroll bg-gray-50 space-y-5 flex-1 min-h-0">
           {/* Curriculum Location Breadcrumb */}
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-white border border-gray-200 text-gray-700">
