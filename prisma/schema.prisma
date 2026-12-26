@@ -21,8 +21,11 @@ model User {
   createdAt         DateTime      @default(now())
   updatedAt         DateTime      @updatedAt
   activities        Activity[]
-  uploadedFiles     File[]        @relation("UploadedFiles")
-  createdVersions   FileVersion[] @relation("CreatedVersions")
+  uploadedFiles     File[]           @relation("UploadedFiles")
+  createdVersions   FileVersion[]    @relation("CreatedVersions")
+  mcpOAuthClients   McpOAuthClient[] @relation("CreatedMcpOAuthClients")
+  mcpOAuthCodes     McpOAuthCode[]
+  mcpConnections    McpConnection[]
 
   @@map("users")
 }
@@ -478,4 +481,80 @@ model FileVersion {
   @@unique([fileId, versionNumber])
   @@index([fileId])
   @@index([createdAt(sort: Desc)])
+}
+
+enum McpConnectionKind {
+  OAUTH
+  PAT
+}
+
+// Registered OAuth 2.1 clients for Admin Connectors (Gemini, Claude, CLI, manual fallback)
+model McpOAuthClient {
+  id                      String          @id @default(cuid())
+  clientId                String          @unique
+  clientSecretHash        String?
+  clientName              String
+  redirectUris            String[]        @default([])
+  grantTypes              String[]        @default(["authorization_code", "refresh_token"])
+  tokenEndpointAuthMethod String          @default("none")
+  isDynamic               Boolean         @default(true)
+  createdByUserId         String?
+  createdBy               User?           @relation("CreatedMcpOAuthClients", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  expiresAt               DateTime?
+  createdAt               DateTime        @default(now())
+  updatedAt               DateTime        @updatedAt
+  codes                   McpOAuthCode[]
+  connections             McpConnection[]
+
+  @@index([isDynamic, expiresAt])
+  @@map("mcp_oauth_clients")
+}
+
+// Short-lived single-use OAuth 2.1 PKCE authorization codes
+model McpOAuthCode {
+  id                  String         @id @default(cuid())
+  codeHash            String         @unique
+  clientId            String
+  client              McpOAuthClient @relation(fields: [clientId], references: [clientId], onDelete: Cascade)
+  userId              String
+  user                User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  redirectUri         String
+  codeChallenge       String
+  codeChallengeMethod String         @default("S256")
+  resource            String?
+  scope               String         @default("mcp:admin")
+  expiresAt           DateTime
+  consumedAt          DateTime?
+  createdAt           DateTime       @default(now())
+
+  @@index([clientId])
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("mcp_oauth_codes")
+}
+
+// Revocable Admin Connector sessions (OAuth access/refresh tokens or Personal Access Tokens)
+model McpConnection {
+  id                    String            @id @default(cuid())
+  userId                String
+  user                  User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId              String?
+  client                McpOAuthClient?   @relation(fields: [clientId], references: [clientId], onDelete: SetNull)
+  name                  String
+  kind                  McpConnectionKind @default(OAUTH)
+  scope                 String            @default("mcp:admin")
+  resource              String?
+  accessTokenHash       String            @unique
+  accessTokenExpiresAt  DateTime?
+  refreshTokenHash      String?           @unique
+  refreshTokenExpiresAt DateTime?
+  lastUsedAt            DateTime?
+  revokedAt             DateTime?
+  createdAt             DateTime          @default(now())
+  updatedAt             DateTime          @updatedAt
+
+  @@index([userId])
+  @@index([clientId])
+  @@index([revokedAt])
+  @@map("mcp_connections")
 }

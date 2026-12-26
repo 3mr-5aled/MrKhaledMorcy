@@ -15,6 +15,7 @@ import {
   LogOut,
   PanelLeftClose,
   PanelLeftOpen,
+  Sparkles,
   UserCheck,
   Video,
   X,
@@ -98,6 +99,12 @@ const SECONDARY_ITEMS: readonly AdminNavItem[] = [
     shortLabel: "الملفات",
     href: "/admin/files",
     icon: FolderOpen,
+  },
+  {
+    label: "ربط الذكاء الاصطناعي (MCP)",
+    shortLabel: "ربط AI",
+    href: "/admin/mcp",
+    icon: Sparkles,
   },
 ];
 

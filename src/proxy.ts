@@ -25,7 +25,9 @@ export async function proxy(request: NextRequest) {
     !request.nextUrl.pathname.startsWith("/api/cron") &&
     !request.nextUrl.pathname.startsWith("/api/sessions/redeem") &&
     !request.nextUrl.pathname.startsWith("/api/quiz-public") &&
-    !request.nextUrl.pathname.startsWith("/api/register");
+    !request.nextUrl.pathname.startsWith("/api/register") &&
+    !request.nextUrl.pathname.startsWith("/api/mcp") &&
+    !request.nextUrl.pathname.startsWith("/api/oauth");
 
   if (isAdminRoute || isApiAdminRoute) {
     if (!token) {

@@ -57,7 +57,8 @@ export default function AdminShell({
   }, []);
 
   const isFullscreenAdminRoute = Boolean(
-    pathname?.match(/^\/admin\/quizzes\/[^\/]+\/preview$/),
+    pathname?.match(/^\/admin\/quizzes\/[^\/]+\/preview$/) ||
+      pathname === "/admin/mcp-authorize",
   );
 
   if (isFullscreenAdminRoute) {

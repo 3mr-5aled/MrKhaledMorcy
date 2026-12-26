@@ -17,7 +17,8 @@ export type EntityType =
   | "quiz_participant"
   | "session"
   | "student"
-  | "file";
+  | "file"
+  | "mcp_connection";
 
 interface LogActivityParams {
   action: ActivityAction;
@@ -87,6 +88,7 @@ export function getActivityMessage(
     session: "الحصة المباشرة",
     student: "طالب لوحة المتصدرين",
     file: "الملف",
+    mcp_connection: "اتصال الذكاء الاصطناعي",
   };
 
   const actionArabic: Record<ActivityAction, string> = {

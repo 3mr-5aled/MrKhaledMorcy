@@ -59,3 +59,7 @@ _Avoid_: Ticket, Voucher, Token
 **Media Asset**:
 A teacher-uploaded image or PDF belonging to a **Study Answer**, **Honor Roll Student**, or **Quiz**, tracked with optional thumbnail and version history.
 _Avoid_: Blob, Upload Row
+
+**Admin Connector**:
+An OAuth-authorized external AI client linked to an admin account that manages platform content via MCP, logs every mutation under that admin's identity, and can be revoked independently.
+_Avoid_: Bot, Plugin, Integration Key, API User
