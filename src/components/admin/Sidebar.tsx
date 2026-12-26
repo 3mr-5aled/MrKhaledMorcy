@@ -67,8 +67,8 @@ const STUDENT_ITEMS: readonly AdminNavItem[] = [
     icon: UserCheck,
   },
   {
-    label: "لوحة الشرف",
-    shortLabel: "الشرف",
+    label: "Leaderboard",
+    shortLabel: "Leaderboard",
     href: "/admin/students",
     icon: Award,
   },
